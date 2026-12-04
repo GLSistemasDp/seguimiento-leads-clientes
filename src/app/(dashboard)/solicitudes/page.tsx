@@ -2,10 +2,12 @@ import { leerDatos } from "@/lib/db/lectura";
 import { ProblemaDatos } from "@/components/ui/ProblemaDatos";
 import Link from "next/link";
 import { EncabezadoAltas } from "@/components/solicitudes/EncabezadoAltas";
+import { FiltrosAltas } from "@/components/solicitudes/FiltrosAltas";
 import { InformeAltas } from "@/components/solicitudes/InformeAltas";
 import { MetricasAlta } from "@/components/solicitudes/MetricasAlta";
 import { Paginacion } from "@/components/solicitudes/Paginacion";
 import { SolicitudesTable } from "@/components/solicitudes/SolicitudesTable";
+import type { FilaSolicitud } from "@/components/solicitudes/SolicitudRow";
 import { BotonTelegram } from "@/components/ui/BotonTelegram";
 import { CopiarLink } from "@/components/ui/CopiarLink";
 import { Icono } from "@/components/ui/Icono";
@@ -14,9 +16,13 @@ import { getAll } from "@/lib/db/solicitudes";
 import { telegramConfigurado } from "@/lib/notificaciones/telegram";
 import { contarDocumentos } from "@/lib/solicitudes/documentos";
 import { evaluarPorReglas } from "@/lib/solicitudes/evaluacion";
+import { filtrarAltas, opcionesFiltrosAltas } from "@/lib/solicitudes/filtros";
+import type { FiltrosAltas as ValoresFiltros } from "@/lib/solicitudes/filtros";
+import { datosNosis, textoSituacionBcra } from "@/lib/solicitudes/nosis";
 import { calcularInformeAltas, esPeriodoInformeAltas } from "@/lib/solicitudes/informe";
 import {
   VISTAS,
+  TEXTOS_SIN_INFORMAR_ALTA,
   calcularMetricas,
   completitud,
   cuitValido,
@@ -24,8 +30,8 @@ import {
   fechaDecidida,
   leerCampo,
 } from "@/lib/solicitudes/presentacion";
-import { datosNosis } from "@/lib/solicitudes/nosis";
 import type { Vista } from "@/lib/solicitudes/presentacion";
+import { esEstado } from "@/types/solicitud";
 import type { DecisionAlta } from "@/types/solicitud";
 
 export const metadata = { title: "Solicitudes de alta · CRM De Pascale" };
@@ -40,7 +46,8 @@ function texto(valor: string | string[] | undefined): string | undefined {
 export default async function SolicitudesPage({ searchParams }: PageProps<"/solicitudes">) {
   const params = await searchParams;
   const vistaParam = texto(params.vista);
-  const vista: Vista = esVista(vistaParam) ? vistaParam : "pendientes";
+  const estado = texto(params.estado);
+  const vista: Vista = esEstado(estado) ? "todas" : esVista(vistaParam) ? vistaParam : "pendientes";
 
   const ahora = new Date();
   const [lectura, decisiones] = await Promise.all([
@@ -57,18 +64,55 @@ export default async function SolicitudesPage({ searchParams }: PageProps<"/soli
     );
   }
   const todas = lectura.datos;
-  const evaluaciones = new Map(todas.map((solicitud) => [solicitud.id, evaluarPorReglas(solicitud)]));
-  const puntaje = (id: string) => evaluaciones.get(id)?.puntaje ?? 0;
-
-  const pendientes = todas.filter((solicitud) => solicitud.estado === "PENDIENTE");
-  const decididas = todas.filter((solicitud) => solicitud.estado !== "PENDIENTE");
-  const conteos: Record<Vista, number> = { pendientes: pendientes.length, historial: decididas.length };
+  // La tabla, las opciones y los filtros comparten los mismos valores mostrados.
+  const filas = todas.map((solicitud) => {
+    const cuit = leerCampo(solicitud.datos, "cuit");
+    const decision = decisiones[solicitud.id];
+    const nosis = datosNosis(cuit, solicitud.datos, solicitud.email);
+    const bcraGuardada = leerCampo(solicitud.datos, "situacionBcra");
+    return {
+      id: solicitud.id,
+      nombre: solicitud.nombre,
+      email: solicitud.email,
+      estado: solicitud.estado,
+      fechaImportacion: solicitud.fechaImportacion,
+      cuit,
+      cuitValido: cuitValido(cuit),
+      rubro: nosis?.actividad || leerCampo(solicitud.datos, "rubro") || TEXTOS_SIN_INFORMAR_ALTA.rubro,
+      situacionBcra: textoSituacionBcra(bcraGuardada || nosis?.situacionBcra),
+      nosis,
+      provincia: leerCampo(solicitud.datos, "provincia"),
+      completitud: completitud(solicitud.datos),
+      datos: solicitud.datos,
+      documentos: contarDocumentos(solicitud.datos),
+      evaluacion: evaluarPorReglas(solicitud),
+      fechaDecision: solicitud.estado === "PENDIENTE" ? null : fechaDecidida(solicitud),
+      motivoRechazo: solicitud.estado === "RECHAZADO" && decision?.estado === "RECHAZADO" ? decision.motivo : null,
+      comentarioDecision: decision?.estado === solicitud.estado ? decision.comentario : "",
+    } satisfies FilaSolicitud;
+  });
+  const opciones = opcionesFiltrosAltas(filas);
+  const actividad = texto(params.actividad) ?? "";
+  const situacionBcra = texto(params.situacionBcra) ?? "";
+  const filtros: ValoresFiltros = {
+    actividad: Object.hasOwn(opciones.actividad, actividad) ? actividad : "",
+    situacionBcra: Object.hasOwn(opciones.situacionBcra, situacionBcra) ? situacionBcra : "",
+    estado: esEstado(estado) ? estado : "",
+  };
+  // Las pestañas conservan actividad y BCRA, pero reemplazan el filtro de estado.
+  const porActividadYBcra = filtrarAltas(filas, { ...filtros, estado: "" });
+  const pendientes = porActividadYBcra.filter((solicitud) => solicitud.estado === "PENDIENTE");
+  const decididas = porActividadYBcra.filter((solicitud) => solicitud.estado !== "PENDIENTE");
+  const coincidentes = filtrarAltas(porActividadYBcra, { actividad: "", situacionBcra: "", estado: filtros.estado });
+  const conteos: Record<Vista, number> = { todas: porActividadYBcra.length, pendientes: pendientes.length, historial: decididas.length };
   // Pendientes: las mas completas primero (son las que se pueden resolver ya).
   // Historial: la ultima decision arriba.
   const filtradas =
     vista === "pendientes"
-      ? [...pendientes].sort((a, b) => puntaje(b.id) - puntaje(a.id) || b.fechaImportacion.getTime() - a.fechaImportacion.getTime())
-      : [...decididas].sort((a, b) => fechaDecidida(b).getTime() - fechaDecidida(a).getTime());
+      ? [...pendientes].sort((a, b) => b.evaluacion.puntaje - a.evaluacion.puntaje || b.fechaImportacion.getTime() - a.fechaImportacion.getTime())
+      : vista === "historial"
+        ? [...decididas].sort((a, b) => (b.fechaDecision ?? b.fechaImportacion).getTime() - (a.fechaDecision ?? a.fechaImportacion).getTime())
+        : [...coincidentes].sort((a, b) => b.fechaImportacion.getTime() - a.fechaImportacion.getTime());
 
   const totalPaginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA));
   const paginaPedida = Number.parseInt(texto(params.pagina) ?? "1", 10);
@@ -117,19 +161,27 @@ export default async function SolicitudesPage({ searchParams }: PageProps<"/soli
         )}
       />
 
-      <nav aria-label="Vista" className="flex w-fit gap-1 rounded-xl bg-slate-100 p-1">
-        {(Object.keys(VISTAS) as Vista[]).map((clave) => (
-          <Link
-            key={clave}
-            href={clave === "pendientes" ? "/solicitudes" : `/solicitudes?vista=${clave}`}
-            aria-current={vista === clave ? "page" : undefined}
-            className={`rounded-lg px-4 py-1.5 text-sm transition-colors ${
-              vista === clave ? "bg-white font-semibold text-blue-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            {VISTAS[clave]} ({conteos[clave]})
-          </Link>
-        ))}
+      <FiltrosAltas filtros={filtros} opciones={opciones} vista={vista} />
+
+      <nav aria-label="Vista" className="flex w-fit max-w-full flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
+        {(Object.keys(VISTAS) as Vista[]).map((clave) => {
+          const query = new URLSearchParams(paramsActuales);
+          query.delete("pagina");
+          query.delete("estado");
+          query.set("vista", clave);
+          return (
+            <Link
+              key={clave}
+              href={`/solicitudes?${query.toString()}`}
+              aria-current={vista === clave ? "page" : undefined}
+              className={`rounded-lg px-4 py-1.5 text-sm transition-colors ${
+                vista === clave ? "bg-white font-semibold text-blue-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              {VISTAS[clave]} ({conteos[clave]})
+            </Link>
+          );
+        })}
       </nav>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -137,30 +189,8 @@ export default async function SolicitudesPage({ searchParams }: PageProps<"/soli
           // Al cambiar de pagina o de filtro se arranca con la seleccion vacia.
           key={JSON.stringify(paramsActuales)}
           vista={vista}
-          solicitudes={visibles.map((solicitud) => {
-            const cuit = leerCampo(solicitud.datos, "cuit");
-            const decision = decisiones[solicitud.id];
-            return {
-              id: solicitud.id,
-              nombre: solicitud.nombre,
-              email: solicitud.email,
-              estado: solicitud.estado,
-              fechaImportacion: solicitud.fechaImportacion,
-              cuit,
-              cuitValido: cuitValido(cuit),
-              rubro: leerCampo(solicitud.datos, "rubro"),
-              provincia: leerCampo(solicitud.datos, "provincia"),
-              completitud: completitud(solicitud.datos),
-              datos: solicitud.datos,
-              documentos: contarDocumentos(solicitud.datos),
-              evaluacion: evaluaciones.get(solicitud.id)!,
-              // Hoy de ejemplo: no hay conexion con la API de Nosis.
-              nosis: datosNosis(cuit, solicitud.datos, solicitud.email),
-              fechaDecision: solicitud.estado === "PENDIENTE" ? null : fechaDecidida(solicitud),
-              motivoRechazo: solicitud.estado === "RECHAZADO" && decision?.estado === "RECHAZADO" ? decision.motivo : null,
-              comentarioDecision: decision?.estado === solicitud.estado ? decision.comentario : "",
-            };
-          })}
+          filtrando={Boolean(filtros.actividad || filtros.situacionBcra || filtros.estado)}
+          solicitudes={visibles}
         />
         <Paginacion
           pagina={pagina}

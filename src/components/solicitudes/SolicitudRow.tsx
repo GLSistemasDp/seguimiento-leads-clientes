@@ -6,8 +6,10 @@ import { EstadoBadge } from "@/components/solicitudes/EstadoBadge";
 import { BotonNosis } from "@/components/solicitudes/BotonNosis";
 import type { Evaluacion } from "@/lib/solicitudes/evaluacion";
 import { Icono } from "@/components/ui/Icono";
+import { useToast } from "@/components/ui/Toast";
+import { leerCampo, TEXTOS_SIN_INFORMAR_ALTA } from "@/lib/solicitudes/presentacion";
 import { SITUACIONES_BCRA, montoCorto, semaforoBcra, semaforoScore } from "@/lib/solicitudes/nosis";
-import type { DatosNosis, Semaforo } from "@/lib/solicitudes/nosis";
+import type { DatosNosis, Semaforo, SituacionBcra } from "@/lib/solicitudes/nosis";
 import type { Completitud } from "@/lib/solicitudes/presentacion";
 import { formatearDiaCorto, formatearHora } from "@/lib/utils/dates";
 import type { DatosSolicitud, Estado } from "@/types/solicitud";
@@ -21,6 +23,7 @@ export type FilaSolicitud = {
   cuit: string;
   cuitValido: boolean;
   rubro: string;
+  situacionBcra: string;
   provincia: string;
   completitud: Completitud;
   /** Todo lo que cargo la empresa en el formulario, incluidos los links a adjuntos. */
@@ -55,6 +58,16 @@ const COLOR: Record<Semaforo, string> = { verde: "text-emerald-700", ambar: "tex
 
 const entero = new Intl.NumberFormat("es-AR");
 
+function urlPagina(pagina: string): string | null {
+  if (!pagina) return null;
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(pagina) ? pagina : `https://${pagina.replace(/^\/\//, "")}`);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Un dato chico con su etiqueta, para las columnas que juntan varios valores. */
 function Linea({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
   return (
@@ -74,9 +87,26 @@ export function SolicitudRow({
   onVerDocumentacion,
 }: SolicitudRowProps) {
   const router = useRouter();
+  const { mostrar } = useToast();
   const descartada = solicitud.estado === "RECHAZADO";
   const { nosis } = solicitud;
   const sinDato = <span className="text-slate-400">—</span>;
+  const telefono = leerCampo(solicitud.datos, "telefono") || nosis?.telefono || "";
+  const pagina = leerCampo(solicitud.datos, "web") || nosis?.web || "";
+  const enlacePagina = urlPagina(pagina);
+  const numeroBcra = Number(solicitud.situacionBcra.match(/^([1-6])(?:\s*[·-].*)?$/)?.[1]);
+  const colorBcra = Object.hasOwn(SITUACIONES_BCRA, numeroBcra)
+    ? COLOR[semaforoBcra(numeroBcra as SituacionBcra)]
+    : "text-slate-500";
+
+  async function copiarTelefono() {
+    try {
+      await navigator.clipboard.writeText(telefono);
+      mostrar("Teléfono copiado.", "exito");
+    } catch {
+      window.prompt("Copiá el teléfono:", telefono);
+    }
+  }
 
   return (
     <tr
@@ -109,21 +139,44 @@ export function SolicitudRow({
       </td>
 
       {/* Contacto */}
-      <td className="px-3 py-3.5 text-xs">
-        <p className="truncate text-blue-700" title={solicitud.email}>{solicitud.email || <span className="text-slate-400">Sin email</span>}</p>
-        <p className="truncate text-slate-700 tabular-nums">{nosis?.telefono || <span className="text-slate-400">Sin teléfono</span>}</p>
-        <p className="truncate text-slate-700" title={nosis?.web}>{nosis?.web || <span className="text-slate-400">Sin página web</span>}</p>
+      <td className="px-3 py-3.5 text-xs" onClick={(evento) => evento.stopPropagation()}>
+        <div className="flex flex-col items-start gap-1.5">
+          {telefono ? (
+            <button
+              type="button"
+              title={`Copiar teléfono: ${telefono}`}
+              aria-label={`Copiar teléfono ${telefono}`}
+              onClick={() => void copiarTelefono()}
+              className="inline-flex max-w-full items-center gap-1.5 text-left text-blue-700 hover:underline"
+            >
+              <Icono nombre="copiar" className="size-3.5" />
+              <span className="truncate">{telefono}</span>
+            </button>
+          ) : <span className="text-slate-400">Teléfono sin informar</span>}
+          {solicitud.email ? (
+            <a href={`mailto:${solicitud.email}`} title={`Enviar mail a ${solicitud.email}`} className="inline-flex max-w-full items-center gap-1.5 text-blue-700 hover:underline">
+              <Icono nombre="mail" className="size-3.5" />
+              <span className="truncate">{solicitud.email}</span>
+            </a>
+          ) : <span className="text-slate-400">Mail sin informar</span>}
+          {enlacePagina ? (
+            <a href={enlacePagina} target="_blank" rel="noopener noreferrer" title={`Abrir página web: ${pagina}`} className="inline-flex max-w-full items-center gap-1.5 text-blue-700 hover:underline">
+              <Icono nombre="externo" className="size-3.5" />
+              <span className="truncate">{pagina}</span>
+            </a>
+          ) : <span className="max-w-full truncate text-slate-400" title={pagina || undefined}>{pagina || "Página web sin informar"}</span>}
+        </div>
       </td>
 
       {/* Riesgo crediticio (Nosis) */}
       <td className="px-3 py-3.5">
+        <div className="mb-0.5">
+          <Linea etiqueta="BCRA">
+            <span className={`font-semibold ${colorBcra}`} title={solicitud.situacionBcra}>{solicitud.situacionBcra}</span>
+          </Linea>
+        </div>
         {nosis ? (
           <div className="flex flex-col gap-0.5">
-            <Linea etiqueta="BCRA">
-              <span className={`font-semibold ${COLOR[semaforoBcra(nosis.situacionBcra)]}`} title={SITUACIONES_BCRA[nosis.situacionBcra]}>
-                {nosis.situacionBcra} · {SITUACIONES_BCRA[nosis.situacionBcra]}
-              </span>
-            </Linea>
             <Linea etiqueta="Facturación">
               <span className="text-slate-900 tabular-nums">{montoCorto(nosis.facturacionAnual)}</span>
             </Linea>
@@ -147,7 +200,8 @@ export function SolicitudRow({
 
       {/* Actividad y empleados */}
       <td className="px-3 py-3.5 text-xs">
-        <p className="line-clamp-2 text-slate-800" title={nosis?.actividad}>{nosis?.actividad || solicitud.rubro || sinDato}</p>
+        <p className={`line-clamp-2 ${solicitud.rubro === TEXTOS_SIN_INFORMAR_ALTA.rubro ? "text-slate-400" : "text-slate-800"}`} title={solicitud.rubro}>{solicitud.rubro}</p>
+        <p className="mt-0.5 text-slate-500">Ubicación: {solicitud.provincia || "Provincia sin informar"}</p>
         <p className="mt-0.5 text-slate-500">{nosis ? `${entero.format(nosis.empleados)} empleados` : sinDato}</p>
       </td>
 

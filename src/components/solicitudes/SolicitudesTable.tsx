@@ -14,8 +14,6 @@ import { Icono } from "@/components/ui/Icono";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import type { Vista } from "@/lib/solicitudes/presentacion";
-import { SITUACIONES_BCRA } from "@/lib/solicitudes/nosis";
-import { formatearFechaHora } from "@/lib/utils/dates";
 import type { Estado } from "@/types/solicitud";
 
 type Pendiente = {
@@ -23,60 +21,13 @@ type Pendiente = {
   nuevoEstado: Estado;
 };
 
-const COLUMNAS = [
-  ["Razón social", "CUIT · Nosis"],
-  ["Email", "Teléfono · web"],
-  ["Situación BCRA", "Facturación · cheques · score"],
-  ["Actividad", "Empleados"],
-  ["Estado", "Fecha"],
-  ["Acciones", ""],
-] as const;
+const COLUMNAS = ["Solicitante", "Contacto", "Nosis", "Actividad", "Estado", "Acciones"] as const;
 
-/** Escapa un valor para CSV con `;`, que es lo que Excel en es-AR abre directo. */
-function celdaCsv(valor: string): string {
-  return /[";\n]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor;
-}
-
-function exportarCsv(filas: readonly FilaSolicitud[]) {
-  const encabezados = [
-    "Fecha", "Razon social", "CUIT", "Email", "Telefono", "Pagina web", "Situacion BCRA", "Facturacion anual", "Cheques rechazados",
-    "Score", "Actividad", "Empleados", "Puntaje", "Aptitud", "Estado", "Fecha decision", "Motivo de rechazo", "Datos de Nosis",
-  ];
-  const lineas = filas.map((fila) =>
-    [
-      formatearFechaHora(fila.fechaImportacion),
-      fila.nombre,
-      fila.cuit,
-      fila.email,
-      fila.nosis?.telefono ?? "",
-      fila.nosis?.web ?? "",
-      fila.nosis ? `${fila.nosis.situacionBcra} - ${SITUACIONES_BCRA[fila.nosis.situacionBcra]}` : "",
-      fila.nosis ? String(fila.nosis.facturacionAnual) : "",
-      fila.nosis ? String(fila.nosis.chequesRechazados.cantidad) : "",
-      fila.nosis ? String(fila.nosis.score) : "",
-      fila.nosis?.actividad ?? fila.rubro,
-      fila.nosis ? String(fila.nosis.empleados) : "",
-      String(fila.evaluacion.puntaje),
-      fila.evaluacion.resumen,
-      etiquetaEstado(fila.estado),
-      fila.fechaDecision ? formatearFechaHora(fila.fechaDecision) : "",
-      fila.motivoRechazo ?? "",
-      fila.nosis ? (fila.nosis.origen === "ejemplo" ? "Ejemplo (sin conexion a Nosis)" : "Nosis") : "",
-    ]
-      .map(celdaCsv)
-      .join(";"),
-  );
-  // El BOM hace que Excel lea los acentos como UTF-8.
-  const contenido = "﻿" + [encabezados.join(";"), ...lineas].join("\r\n");
-  const url = URL.createObjectURL(new Blob([contenido], { type: "text/csv;charset=utf-8" }));
-  const enlace = document.createElement("a");
-  enlace.href = url;
-  enlace.download = `lote-solicitudes-${new Date().toISOString().slice(0, 10)}.csv`;
-  enlace.click();
-  URL.revokeObjectURL(url);
-}
-
-export function SolicitudesTable({ solicitudes, vista }: { solicitudes: readonly FilaSolicitud[]; vista: Vista }) {
+export function SolicitudesTable({ solicitudes, vista, filtrando = false }: {
+  solicitudes: readonly FilaSolicitud[];
+  vista: Vista;
+  filtrando?: boolean;
+}) {
   const router = useRouter();
   const { mostrar } = useToast();
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
@@ -166,31 +117,38 @@ export function SolicitudesTable({ solicitudes, vista }: { solicitudes: readonly
     return (
       <div className="p-12 text-center">
         <p className="text-sm text-slate-600">
-          {vista === "pendientes" ? "No hay solicitudes pendientes: está todo al día." : "Todavía no se decidió ninguna solicitud."}
+          {filtrando
+            ? "No hay solicitudes que coincidan con los filtros."
+            : vista === "pendientes"
+              ? "No hay solicitudes pendientes: está todo al día."
+              : vista === "historial"
+                ? "Todavía no se decidió ninguna solicitud."
+                : "Todavía no hay solicitudes de alta."}
         </p>
         <p className="mt-1 text-xs text-slate-500">
-          {vista === "pendientes"
-            ? "Las nuevas llegan desde el formulario de alta o importando un Excel."
-            : "Las aprobadas y rechazadas aparecen acá, con la fecha y el motivo."}
+          {filtrando
+            ? "Probá con otra combinación o limpiá los filtros."
+            : vista === "historial"
+              ? "Las aprobadas y rechazadas aparecen acá, con la fecha y el motivo."
+              : "Las nuevas llegan desde el formulario de alta o importando un Excel."}
         </p>
       </div>
     );
   }
 
-  const deEjemplo = solicitudes.some((solicitud) => solicitud.nosis?.origen === "ejemplo");
   return (
     <>
-      {deEjemplo ? (
+      {solicitudes.some((solicitud) => solicitud.nosis?.origen === "ejemplo") ? (
         <p className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-xs text-amber-900">
           <Icono nombre="alerta" className="size-3.5 shrink-0" />
           <span>
-            <strong>Datos de Nosis de ejemplo:</strong> situación BCRA, facturación, cheques, score, actividad, empleados y web son ficticios hasta
-            conectar la API. No los uses para decidir: verificá en Nosis Manager.
+            <strong>Datos de Nosis de ejemplo:</strong> los valores sin una referencia guardada son ficticios hasta conectar la API.
+            Verificá la información en Nosis Manager antes de decidir.
           </span>
         </p>
       ) : null}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[68rem] table-fixed border-collapse">
+        <table className="w-full min-w-[1120px] table-fixed border-collapse">
           <colgroup>
             <col className="w-12" />
             <col className="w-[19%]" />
@@ -212,10 +170,12 @@ export function SolicitudesTable({ solicitudes, vista }: { solicitudes: readonly
                   className="size-4 cursor-pointer rounded border-slate-300 accent-blue-700"
                 />
               </th>
-              {COLUMNAS.map(([principal, secundaria]) => (
-                <th key={principal} className="px-3 py-3 align-bottom last:pr-5">
-                  <span className="block text-xs font-semibold tracking-wide text-slate-600 uppercase">{principal}</span>
-                  {secundaria ? <span className="block text-[11px] font-normal text-slate-500">{secundaria}</span> : null}
+              {COLUMNAS.map((columna) => (
+                <th
+                  key={columna}
+                  className="px-3 py-3 text-xs font-semibold tracking-wide text-slate-600 uppercase last:pr-5"
+                >
+                  {columna}
                 </th>
               ))}
             </tr>
@@ -270,14 +230,6 @@ export function SolicitudesTable({ solicitudes, vista }: { solicitudes: readonly
                 aria-label="Limpiar seleccion"
               >
                 <Icono nombre="cerrar" />
-              </button>
-              <button
-                type="button"
-                onClick={() => exportarCsv(seleccionadas)}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-500 px-4 py-2 text-sm font-medium hover:bg-slate-700"
-              >
-                <Icono nombre="descargar" />
-                Exportar lote
               </button>
               <button
                 type="button"

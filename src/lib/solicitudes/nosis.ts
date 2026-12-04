@@ -1,4 +1,5 @@
 import { leerCampo, leerDato } from "@/lib/solicitudes/presentacion";
+import { TEXTOS_SIN_INFORMAR_ALTA } from "@/lib/solicitudes/presentacion";
 import type { DatosSolicitud } from "@/types/solicitud";
 
 /**
@@ -22,6 +23,16 @@ export const SITUACIONES_BCRA: Record<SituacionBcra, string> = {
   5: "Irrecuperable",
   6: "Irrecuperable por disposición técnica",
 };
+
+/** La misma etiqueta se usa en la tabla y en las opciones del filtro. */
+export function textoSituacionBcra(valor: string | number | undefined): string {
+  const texto = String(valor ?? "").trim();
+  if (!texto) return TEXTOS_SIN_INFORMAR_ALTA.situacionBcra;
+  const numero = Number(texto);
+  return Object.hasOwn(SITUACIONES_BCRA, numero)
+    ? `${numero} · ${SITUACIONES_BCRA[numero as SituacionBcra]}`
+    : texto;
+}
 
 export type DatosNosis = {
   origen: "ejemplo" | "nosis";

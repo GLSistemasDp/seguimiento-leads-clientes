@@ -16,9 +16,16 @@ const ALIAS_CAMPOS = {
   rubro: ["rubro", "tipo de industria", "actividad", "industria", "sector", "categoria"],
   provincia: ["provincia", "prov", "region", "jurisdiccion"],
   telefono: ["telefono", "tel", "celular", "whatsapp", "telefono de contacto"],
+  web: ["web", "pagina", "pagina web", "sitio", "sitio web", "website", "url", "direccion web"],
+  situacionBcra: ["situacion bcra", "situacion de bcra", "situacion del bcra", "situacionbcra", "bcra situacion", "bcra"],
 } as const;
 
 export type CampoConocido = keyof typeof ALIAS_CAMPOS;
+
+export const TEXTOS_SIN_INFORMAR_ALTA = {
+  rubro: "Rubro sin informar",
+  situacionBcra: "Sin informar",
+} as const;
 
 export function leerCampo(datos: DatosSolicitud, campo: CampoConocido): string {
   const alias: readonly string[] = ALIAS_CAMPOS[campo];
@@ -93,8 +100,8 @@ export function buscar(solicitudes: readonly Solicitud[], texto: string): Solici
 
 // --- Vistas ----------------------------------------------------------------
 
-/** Pendientes es la cola de trabajo; historial, lo ya decidido (para revisarlo o cambiarlo). */
-export const VISTAS = { pendientes: "Pendientes", historial: "Historial" } as const;
+/** Todas permite combinar estados; pendientes es la cola de trabajo e historial, lo ya decidido. */
+export const VISTAS = { todas: "Todas", pendientes: "Pendientes", historial: "Historial" } as const;
 export type Vista = keyof typeof VISTAS;
 
 export function esVista(valor: unknown): valor is Vista {
