@@ -1,13 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 import { EstadoBadge } from "@/components/solicitudes/EstadoBadge";
 import { BotonNosis } from "@/components/solicitudes/BotonNosis";
-import { InsigniaAptitud } from "@/components/solicitudes/Evaluacion";
 import type { Evaluacion } from "@/lib/solicitudes/evaluacion";
 import { Icono } from "@/components/ui/Icono";
-import { colorAvatar, iniciales } from "@/lib/solicitudes/presentacion";
+import { SITUACIONES_BCRA, montoCorto, semaforoBcra, semaforoScore } from "@/lib/solicitudes/nosis";
+import type { DatosNosis, Semaforo } from "@/lib/solicitudes/nosis";
 import type { Completitud } from "@/lib/solicitudes/presentacion";
 import { formatearDiaCorto, formatearHora } from "@/lib/utils/dates";
 import type { DatosSolicitud, Estado } from "@/types/solicitud";
@@ -29,6 +29,8 @@ export type FilaSolicitud = {
   documentos: number;
   /** Puntaje de aptitud vigente (IA o reglas). */
   evaluacion: Evaluacion;
+  /** Datos de Nosis (hoy de ejemplo); null si el CUIT no es valido. */
+  nosis: DatosNosis | null;
   /** Cuando se decidio (null si esta pendiente). */
   fechaDecision: string | Date | null;
   /** Motivo elegido al rechazar (null si no se rechazo o fue antes del selector). */
@@ -49,6 +51,20 @@ export type SolicitudRowProps = {
 const ACCION =
   "flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white transition-colors disabled:cursor-not-allowed disabled:border-slate-100 disabled:text-slate-300 disabled:hover:bg-white";
 
+const COLOR: Record<Semaforo, string> = { verde: "text-emerald-700", ambar: "text-amber-700", rojo: "text-red-700" };
+
+const entero = new Intl.NumberFormat("es-AR");
+
+/** Un dato chico con su etiqueta, para las columnas que juntan varios valores. */
+function Linea({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
+  return (
+    <p className="flex items-baseline justify-between gap-2 text-xs">
+      <span className="shrink-0 text-slate-500">{etiqueta}</span>
+      <span className="min-w-0 truncate text-right">{children}</span>
+    </p>
+  );
+}
+
 export function SolicitudRow({
   solicitud,
   guardando,
@@ -59,6 +75,8 @@ export function SolicitudRow({
 }: SolicitudRowProps) {
   const router = useRouter();
   const descartada = solicitud.estado === "RECHAZADO";
+  const { nosis } = solicitud;
+  const sinDato = <span className="text-slate-400">—</span>;
 
   return (
     <tr
@@ -73,41 +91,67 @@ export function SolicitudRow({
           checked={seleccionada}
           onChange={() => onSeleccionar(solicitud.id)}
           aria-label={`Seleccionar ${solicitud.nombre}`}
-          className="mt-2.5 size-4 cursor-pointer rounded border-slate-300 accent-blue-700"
+          className="mt-0.5 size-4 cursor-pointer rounded border-slate-300 accent-blue-700"
         />
       </td>
+
+      {/* Razon social, CUIT y acceso a Nosis */}
       <td className="px-3 py-3.5">
-        <div className="flex items-start gap-3">
-          <span
-            className={`flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold ${
-              descartada ? "bg-red-50 text-red-600" : colorAvatar(solicitud.nombre)
-            }`}
-          >
-            {iniciales(solicitud.nombre)}
-          </span>
-          <div className="min-w-0">
-            <p className={`truncate text-sm font-semibold ${descartada ? "text-red-600 line-through" : "text-slate-900"}`}>
-              {solicitud.nombre}
-            </p>
-            <p className="truncate text-xs text-blue-700">{solicitud.email}</p>
-            <p className={`flex flex-wrap items-center gap-x-2 text-xs ${solicitud.cuitValido ? "text-slate-500" : "text-amber-700"}`}>
-              {solicitud.cuitValido ? `CUIT ${solicitud.cuit}` : solicitud.cuit ? `CUIT inválido · ${solicitud.cuit}` : "Sin CUIT válido"}
-              {solicitud.cuitValido ? <BotonNosis cuit={solicitud.cuit} compacto /> : null}
-            </p>
-          </div>
-        </div>
-      </td>
-      <td className="px-3 py-3.5">
-        <InsigniaAptitud evaluacion={solicitud.evaluacion} detalle />
-      </td>
-      <td className="px-3 py-3.5 text-sm">
-        <p className="line-clamp-2 text-slate-800">{solicitud.rubro || <span className="text-slate-400">Rubro sin informar</span>}</p>
-        <p className="text-xs text-slate-500">{solicitud.provincia || "Provincia sin informar"}</p>
-        <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500">
-          <Icono nombre="documento" className="size-3.5" />
-          {solicitud.documentos} {solicitud.documentos === 1 ? "adjunto" : "adjuntos"}
+        <p className={`text-sm font-semibold ${descartada ? "text-red-600 line-through" : "text-slate-900"}`}>{solicitud.nombre}</p>
+        <p className={`text-xs tabular-nums ${solicitud.cuitValido ? "text-slate-600" : "text-amber-700"}`}>
+          {solicitud.cuitValido ? `CUIT ${solicitud.cuit}` : solicitud.cuit ? `CUIT inválido · ${solicitud.cuit}` : "Sin CUIT válido"}
         </p>
+        {solicitud.cuitValido ? (
+          <span className="mt-1 inline-flex" onClick={(evento) => evento.stopPropagation()}>
+            <BotonNosis cuit={solicitud.cuit} compacto />
+          </span>
+        ) : null}
       </td>
+
+      {/* Contacto */}
+      <td className="px-3 py-3.5 text-xs">
+        <p className="truncate text-blue-700" title={solicitud.email}>{solicitud.email || <span className="text-slate-400">Sin email</span>}</p>
+        <p className="truncate text-slate-700 tabular-nums">{nosis?.telefono || <span className="text-slate-400">Sin teléfono</span>}</p>
+        <p className="truncate text-slate-700" title={nosis?.web}>{nosis?.web || <span className="text-slate-400">Sin página web</span>}</p>
+      </td>
+
+      {/* Riesgo crediticio (Nosis) */}
+      <td className="px-3 py-3.5">
+        {nosis ? (
+          <div className="flex flex-col gap-0.5">
+            <Linea etiqueta="BCRA">
+              <span className={`font-semibold ${COLOR[semaforoBcra(nosis.situacionBcra)]}`} title={SITUACIONES_BCRA[nosis.situacionBcra]}>
+                {nosis.situacionBcra} · {SITUACIONES_BCRA[nosis.situacionBcra]}
+              </span>
+            </Linea>
+            <Linea etiqueta="Facturación">
+              <span className="text-slate-900 tabular-nums">{montoCorto(nosis.facturacionAnual)}</span>
+            </Linea>
+            <Linea etiqueta="Ch. rechazados">
+              {nosis.chequesRechazados.cantidad > 0 ? (
+                <span className="font-semibold text-red-700 tabular-nums" title={`Por ${montoCorto(nosis.chequesRechazados.monto)}`}>
+                  {nosis.chequesRechazados.cantidad} · {montoCorto(nosis.chequesRechazados.monto)}
+                </span>
+              ) : (
+                <span className="text-emerald-700">Sin cheques</span>
+              )}
+            </Linea>
+            <Linea etiqueta="Score">
+              <span className={`font-semibold tabular-nums ${COLOR[semaforoScore(nosis.score)]}`}>{nosis.score}</span>
+            </Linea>
+          </div>
+        ) : (
+          <p className="text-xs text-slate-400">Sin datos de Nosis: el CUIT no es válido.</p>
+        )}
+      </td>
+
+      {/* Actividad y empleados */}
+      <td className="px-3 py-3.5 text-xs">
+        <p className="line-clamp-2 text-slate-800" title={nosis?.actividad}>{nosis?.actividad || solicitud.rubro || sinDato}</p>
+        <p className="mt-0.5 text-slate-500">{nosis ? `${entero.format(nosis.empleados)} empleados` : sinDato}</p>
+      </td>
+
+      {/* Estado y fecha */}
       <td className="px-3 py-3.5">
         <EstadoBadge estado={solicitud.estado} />
         {solicitud.fechaDecision ? (
@@ -122,17 +166,18 @@ export function SolicitudRow({
             ) : null}
           </>
         ) : (
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-slate-500">
             {formatearDiaCorto(solicitud.fechaImportacion)} · {formatearHora(solicitud.fechaImportacion)}
           </p>
         )}
       </td>
+
       <td className="py-3.5 pr-5 pl-3" onClick={(evento) => evento.stopPropagation()}>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex items-center gap-1">
           <button
             type="button"
-            title={`Ver documentacion (${solicitud.documentos} adjunto${solicitud.documentos === 1 ? "" : "s"})`}
-            aria-label={`Ver documentacion de ${solicitud.nombre}`}
+            title={`Ver documentación (${solicitud.documentos} adjunto${solicitud.documentos === 1 ? "" : "s"})`}
+            aria-label={`Ver documentación de ${solicitud.nombre}`}
             onClick={() => onVerDocumentacion(solicitud)}
             className={`${ACCION} text-slate-700 hover:bg-slate-100`}
           >
@@ -158,14 +203,6 @@ export function SolicitudRow({
           >
             <Icono nombre="cruz" />
           </button>
-          <Link
-            href={`/generador/${solicitud.id}`}
-            title="Generar mail"
-            aria-label={`Generar mail para ${solicitud.nombre}`}
-            className={`${ACCION} text-blue-700 hover:bg-blue-50`}
-          >
-            <Icono nombre="mail" />
-          </Link>
         </div>
       </td>
     </tr>

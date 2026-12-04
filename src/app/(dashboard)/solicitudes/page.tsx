@@ -24,6 +24,7 @@ import {
   fechaDecidida,
   leerCampo,
 } from "@/lib/solicitudes/presentacion";
+import { datosNosis } from "@/lib/solicitudes/nosis";
 import type { Vista } from "@/lib/solicitudes/presentacion";
 import type { DecisionAlta } from "@/types/solicitud";
 
@@ -153,6 +154,8 @@ export default async function SolicitudesPage({ searchParams }: PageProps<"/soli
               datos: solicitud.datos,
               documentos: contarDocumentos(solicitud.datos),
               evaluacion: evaluaciones.get(solicitud.id)!,
+              // Hoy de ejemplo: no hay conexion con la API de Nosis.
+              nosis: datosNosis(cuit, solicitud.datos, solicitud.email),
               fechaDecision: solicitud.estado === "PENDIENTE" ? null : fechaDecidida(solicitud),
               motivoRechazo: solicitud.estado === "RECHAZADO" && decision?.estado === "RECHAZADO" ? decision.motivo : null,
               comentarioDecision: decision?.estado === solicitud.estado ? decision.comentario : "",

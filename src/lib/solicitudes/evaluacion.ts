@@ -183,7 +183,7 @@ export function evaluarPorReglas(solicitud: Pick<Solicitud, "nombre" | "email" |
 }
 
 /** Cuenta de Nosis Manager de la empresa (pide login si no hay sesion abierta en el navegador). */
-export const NOSIS_MANAGER = "https://sac32.nosis.com/net/manager";
+export const NOSIS_MANAGER = "https://sac34.nosis.com/net/manager";
 
 /** Extension de Tampermonkey que carga el CUIT en el campo Documento de Manager. */
 export const AUTOCOMPLETADO_NOSIS = "/herramientas/nosis-cuit.user.js";

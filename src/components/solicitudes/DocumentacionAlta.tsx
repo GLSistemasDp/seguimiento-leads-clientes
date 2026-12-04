@@ -102,42 +102,29 @@ export function DocumentacionAlta({ solicitud, guardando, onCerrar, onPedirCambi
             </dl>
           </div>
 
-          <div>
-            <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Archivos adjuntos ({documentos.length})
-            </p>
-            {documentos.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                La empresa no adjunto documentacion.
-              </p>
-            ) : (
-              <ul className="flex flex-col gap-1.5">
-                {documentos.map((documento, indice) => (
-                  <li key={`${documento.campo}-${documento.url}`}>
-                    <button
-                      type="button"
-                      onClick={() => setSeleccionado(indice)}
-                      className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
-                        indice === seleccionado
-                          ? "border-blue-300 bg-blue-50 text-blue-900"
-                          : "border-slate-200 text-slate-700 hover:bg-slate-50"
-                      }`}
-                    >
-                      <Icono nombre="documento" className="size-4 text-blue-700" />
-                      <span className="flex-1 truncate">{documento.nombre}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
         </aside>
 
         <section className="flex min-h-[28rem] flex-col overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
           {actual ? (
             <>
               <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2">
-                <p className="truncate text-sm font-medium text-slate-900">{actual.campo}</p>
+                {/* Desplegable con toda la documentacion adjunta. */}
+                <label className="relative flex min-w-0 items-center">
+                  <span className="sr-only">Documento a ver</span>
+                  <Icono nombre="documento" className="pointer-events-none absolute left-2.5 size-4 text-blue-700" />
+                  <select
+                    value={seleccionado}
+                    onChange={(evento) => setSeleccionado(Number(evento.target.value))}
+                    className="min-w-0 cursor-pointer appearance-none rounded-lg border border-slate-300 bg-white py-1.5 pr-8 pl-8 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:w-80"
+                  >
+                    {documentos.map((documento, indice) => (
+                      <option key={`${documento.campo}-${documento.url}`} value={indice}>
+                        {documento.campo} ({indice + 1} de {documentos.length})
+                      </option>
+                    ))}
+                  </select>
+                  <Icono nombre="abajo" className="pointer-events-none absolute right-2.5 size-4 text-slate-500" />
+                </label>
                 <a
                   href={actual.url}
                   target="_blank"
@@ -166,8 +153,9 @@ export function DocumentacionAlta({ solicitud, guardando, onCerrar, onPedirCambi
               )}
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center p-6 text-sm text-slate-500">
-              Sin archivos para mostrar.
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-red-700">
+              <Icono nombre="documento" className="size-8 text-red-300" />
+              La empresa no adjuntó documentación.
             </div>
           )}
         </section>

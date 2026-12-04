@@ -14,6 +14,7 @@ import { Icono } from "@/components/ui/Icono";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import type { Vista } from "@/lib/solicitudes/presentacion";
+import { SITUACIONES_BCRA } from "@/lib/solicitudes/nosis";
 import { formatearFechaHora } from "@/lib/utils/dates";
 import type { Estado } from "@/types/solicitud";
 
@@ -22,7 +23,14 @@ type Pendiente = {
   nuevoEstado: Estado;
 };
 
-const COLUMNAS = ["Empresa", "Clasificación", "Rubro y datos", "Estado", "Acciones"] as const;
+const COLUMNAS = [
+  ["Razón social", "CUIT · Nosis"],
+  ["Email", "Teléfono · web"],
+  ["Situación BCRA", "Facturación · cheques · score"],
+  ["Actividad", "Empleados"],
+  ["Estado", "Fecha"],
+  ["Acciones", ""],
+] as const;
 
 /** Escapa un valor para CSV con `;`, que es lo que Excel en es-AR abre directo. */
 function celdaCsv(valor: string): string {
@@ -30,21 +38,30 @@ function celdaCsv(valor: string): string {
 }
 
 function exportarCsv(filas: readonly FilaSolicitud[]) {
-  const encabezados = ["Fecha", "Razon social", "CUIT", "Puntaje", "Aptitud", "Rubro", "Email", "Provincia", "Datos", "Estado", "Fecha decision", "Motivo de rechazo"];
+  const encabezados = [
+    "Fecha", "Razon social", "CUIT", "Email", "Telefono", "Pagina web", "Situacion BCRA", "Facturacion anual", "Cheques rechazados",
+    "Score", "Actividad", "Empleados", "Puntaje", "Aptitud", "Estado", "Fecha decision", "Motivo de rechazo", "Datos de Nosis",
+  ];
   const lineas = filas.map((fila) =>
     [
       formatearFechaHora(fila.fechaImportacion),
       fila.nombre,
       fila.cuit,
+      fila.email,
+      fila.nosis?.telefono ?? "",
+      fila.nosis?.web ?? "",
+      fila.nosis ? `${fila.nosis.situacionBcra} - ${SITUACIONES_BCRA[fila.nosis.situacionBcra]}` : "",
+      fila.nosis ? String(fila.nosis.facturacionAnual) : "",
+      fila.nosis ? String(fila.nosis.chequesRechazados.cantidad) : "",
+      fila.nosis ? String(fila.nosis.score) : "",
+      fila.nosis?.actividad ?? fila.rubro,
+      fila.nosis ? String(fila.nosis.empleados) : "",
       String(fila.evaluacion.puntaje),
       fila.evaluacion.resumen,
-      fila.rubro,
-      fila.email,
-      fila.provincia,
-      fila.completitud,
       etiquetaEstado(fila.estado),
       fila.fechaDecision ? formatearFechaHora(fila.fechaDecision) : "",
       fila.motivoRechazo ?? "",
+      fila.nosis ? (fila.nosis.origen === "ejemplo" ? "Ejemplo (sin conexion a Nosis)" : "Nosis") : "",
     ]
       .map(celdaCsv)
       .join(";"),
@@ -160,17 +177,28 @@ export function SolicitudesTable({ solicitudes, vista }: { solicitudes: readonly
     );
   }
 
+  const deEjemplo = solicitudes.some((solicitud) => solicitud.nosis?.origen === "ejemplo");
   return (
     <>
-      <div>
-        <table className="w-full table-fixed border-collapse">
+      {deEjemplo ? (
+        <p className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-xs text-amber-900">
+          <Icono nombre="alerta" className="size-3.5 shrink-0" />
+          <span>
+            <strong>Datos de Nosis de ejemplo:</strong> situación BCRA, facturación, cheques, score, actividad, empleados y web son ficticios hasta
+            conectar la API. No los uses para decidir: verificá en Nosis Manager.
+          </span>
+        </p>
+      ) : null}
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[68rem] table-fixed border-collapse">
           <colgroup>
             <col className="w-12" />
-            <col className="w-[30%]" />
-            <col className="w-[24%]" />
+            <col className="w-[19%]" />
+            <col className="w-[18%]" />
+            <col className="w-[21%]" />
             <col />
-            <col className="w-32" />
-            <col className="w-44" />
+            <col className="w-36" />
+            <col className="w-36" />
           </colgroup>
           <thead>
             <tr className="border-b border-slate-200 bg-blue-50/50 text-left">
@@ -184,12 +212,10 @@ export function SolicitudesTable({ solicitudes, vista }: { solicitudes: readonly
                   className="size-4 cursor-pointer rounded border-slate-300 accent-blue-700"
                 />
               </th>
-              {COLUMNAS.map((columna) => (
-                <th
-                  key={columna}
-                  className="px-3 py-3 text-xs font-semibold tracking-wide text-slate-600 uppercase last:pr-5"
-                >
-                  {columna}
+              {COLUMNAS.map(([principal, secundaria]) => (
+                <th key={principal} className="px-3 py-3 align-bottom last:pr-5">
+                  <span className="block text-xs font-semibold tracking-wide text-slate-600 uppercase">{principal}</span>
+                  {secundaria ? <span className="block text-[11px] font-normal text-slate-500">{secundaria}</span> : null}
                 </th>
               ))}
             </tr>
