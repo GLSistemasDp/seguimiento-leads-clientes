@@ -23,7 +23,7 @@
     { clave: "sucursal", titulo: "Dirección de sucursal", requerida: false },
     { clave: "comercial", titulo: "Dirección comercial", requerida: false },
   ];
-  // En el orden de la planilla (dos columnas). Todos obligatorios.
+  // En el orden de la planilla (dos columnas). Cuales se piden depende del tipo de contribuyente.
   var DOCUMENTOS = [
     { campo: "doc_cm05", titulo: "Formulario CM05 de IIBB" },
     { campo: "doc_cargas", titulo: "Última DDJJ cargas sociales" },
@@ -34,6 +34,18 @@
     { campo: "doc_iva", titulo: "Declaración jurada IVA" },
     { campo: "doc_balance", titulo: "Último balance" },
   ];
+  // Mismas reglas que el servidor (lib/altas/formulario-alta.ts). Lo que no figura no se pide.
+  var TIPOS = {
+    EMPRESA: {
+      obligatorios: ["doc_cm05", "doc_cargas", "doc_legajo", "doc_ganancias", "doc_cuit", "doc_estatuto", "doc_iva", "doc_balance"],
+      opcionales: [],
+    },
+    RESPONSABLE_INSCRIPTO: { obligatorios: ["doc_cuit", "doc_legajo", "doc_iva", "doc_ganancias"], opcionales: ["doc_cm05", "doc_cargas"] },
+    MONOTRIBUTISTA: { obligatorios: ["doc_cuit"], opcionales: ["doc_legajo", "doc_cm05"] },
+  };
+  var PREFIJOS_PERSONA = ["20", "23", "24", "27"];
+  var PREFIJOS_EMPRESA = ["30", "33", "34"];
+  var MAX_TRANSPORTISTAS = 5;
   var TOTAL_PASOS = 4;
   var NOMBRES_PASO = ["", "Datos del cliente", "Empresa", "Envío", "Referencias y documentos"];
 
@@ -74,17 +86,50 @@
     return verificador !== 10 && verificador === Number(d[10]);
   }
 
-  // El digito verificador no bloquea: solo se avisa.
-  formulario.cuit.addEventListener("input", function () {
+  // --- Tipo de contribuyente: cualquier CUIT (empresas y personas fisicas) ---
+  function tipoElegido() {
+    var elegido = $('input[name="tipoContribuyente"]:checked');
+    return elegido ? elegido.value : "";
+  }
+
+  /** "obligatorio", "opcional" o "no" (no se pide). Sin tipo elegido, todo como empresa. */
+  function reglaDocumento(campo) {
+    var tipo = TIPOS[tipoElegido()] || TIPOS.EMPRESA;
+    if (tipo.obligatorios.indexOf(campo) >= 0) return "obligatorio";
+    return tipo.opcionales.indexOf(campo) >= 0 ? "opcional" : "no";
+  }
+
+  // El digito verificador y el prefijo no bloquean: solo se avisa.
+  function actualizarAyudaCuit() {
     var ayuda = document.getElementById("ayuda-cuit");
     var digitos = formulario.cuit.value.replace(/\D/g, "");
+    var prefijo = digitos.slice(0, 2);
+    var mensaje = "";
     if (digitos.length === 11 && !cuitValido(digitos)) {
-      ayuda.textContent = "Revisá el CUIT: el último dígito no coincide (podés seguir igual).";
-      ayuda.className = "mt-1 text-[11px] font-medium text-amber-700";
-    } else {
-      ayuda.textContent = "11 números, con o sin guiones";
-      ayuda.className = "mt-1 text-[11px] text-slate-500";
+      mensaje = "Revisá el CUIT: el último dígito no coincide (podés seguir igual).";
+    } else if (tipoElegido() === "EMPRESA" && PREFIJOS_PERSONA.indexOf(prefijo) >= 0) {
+      mensaje = "Ese CUIT es de una persona física: si sos monotributista o responsable inscripto, elegilo arriba.";
+    } else if (tipoElegido() && tipoElegido() !== "EMPRESA" && PREFIJOS_EMPRESA.indexOf(prefijo) >= 0) {
+      mensaje = "Ese CUIT es de una empresa: revisá el tipo de contribuyente elegido arriba.";
     }
+    ayuda.textContent = mensaje || "Cualquier CUIT o CUIL: 11 números, con o sin guiones";
+    ayuda.className = mensaje ? "mt-1 text-[11px] font-medium text-amber-700" : "mt-1 text-[11px] text-slate-500";
+  }
+  formulario.cuit.addEventListener("input", function () {
+    // Un CUIT de empresa elige solo el tipo si todavia no se eligio.
+    var prefijo = formulario.cuit.value.replace(/\D/g, "").slice(0, 2);
+    if (!tipoElegido() && PREFIJOS_EMPRESA.indexOf(prefijo) >= 0) {
+      $('input[name="tipoContribuyente"][value="EMPRESA"]').checked = true;
+      aplicarTipo();
+    }
+    actualizarAyudaCuit();
+  });
+  $$('input[name="tipoContribuyente"]').forEach(function (opcion) {
+    opcion.addEventListener("change", function () {
+      limpiarMarca(document.getElementById("tipos-contribuyente"));
+      aplicarTipo();
+      actualizarAyudaCuit();
+    });
   });
 
   // --- Direcciones con provincia, autocompletado y mapa ---
@@ -244,16 +289,86 @@
     formulario.industriaOtra.classList.toggle("hidden", formulario.industria.value !== "Otros");
   });
 
+  // Pagina web: obligatoria salvo que marquen que no tienen.
+  formulario.sinPaginaWeb.addEventListener("change", function () {
+    formulario.paginaWeb.disabled = formulario.sinPaginaWeb.checked;
+    if (formulario.sinPaginaWeb.checked) {
+      formulario.paginaWeb.value = "";
+      limpiarMarca(formulario.paginaWeb);
+    }
+  });
+  function webValida(valor) {
+    return /^(https?:\/\/)?[^\s.\/]+(\.[^\s.\/]+)+(\/\S*)?$/i.test(valor.trim());
+  }
+
   // --- Paso 3 ---
   formulario.usaTransporte.addEventListener("change", function () {
     document.getElementById("bloque-transportista").classList.toggle("hidden", !formulario.usaTransporte.checked);
   });
+
+  // Transportistas: uno o mas. "+" suma otro cuando el ultimo esta completo.
+  var contenedorTransportistas = document.getElementById("transportistas");
+  var botonAgregar = document.getElementById("agregar-transportista");
+  var plantillaTransportista = document.getElementById("plantilla-transportista");
+
+  function leerBloque(bloque) {
+    var datos = {};
+    $$("[data-campo]", bloque).forEach(function (campo) { datos[campo.dataset.campo] = campo.value.trim(); });
+    return datos;
+  }
+  function bloqueCompleto(datos) {
+    return Boolean((datos.fantasia || datos.razonSocial) && datos.telefono);
+  }
+  function numerarTransportistas() {
+    var bloques = $$("[data-transportista]", contenedorTransportistas);
+    bloques.forEach(function (bloque, indice) {
+      $("[data-titulo]", bloque).textContent = bloques.length > 1 ? "Transportista " + (indice + 1) : "Transportista";
+      $("[data-quitar]", bloque).classList.toggle("hidden", bloques.length === 1);
+    });
+    var ultimo = bloques[bloques.length - 1];
+    var lleno = bloques.length >= MAX_TRANSPORTISTAS;
+    botonAgregar.disabled = lleno || !bloqueCompleto(leerBloque(ultimo));
+    document.getElementById("ayuda-transportista").textContent = lleno
+      ? "Podés cargar hasta " + MAX_TRANSPORTISTAS + " transportistas."
+      : "Completá nombre o razón social y teléfono del transportista para poder sumar otro.";
+  }
+  function agregarTransportista() {
+    var nodo = plantillaTransportista.content.cloneNode(true);
+    var bloque = $("[data-transportista]", nodo);
+    $("[data-quitar]", bloque).addEventListener("click", function () {
+      bloque.remove();
+      numerarTransportistas();
+    });
+    contenedorTransportistas.appendChild(nodo);
+    numerarTransportistas();
+    return bloque;
+  }
+  contenedorTransportistas.addEventListener("input", numerarTransportistas);
+  botonAgregar.addEventListener("click", function () {
+    var bloque = agregarTransportista();
+    $("[data-campo]", bloque).focus();
+  });
+  agregarTransportista();
 
   // --- Paso 4: referencias, documentos y firma ---
   var plantillaReferencia = document.getElementById("plantilla-referencia");
   for (var i = 0; i < 3; i += 1) document.getElementById("referencias").appendChild(plantillaReferencia.content.cloneNode(true));
 
   var plantillaDocumento = document.getElementById("plantilla-documento");
+  /** Muestra los documentos que pide el tipo de contribuyente, con * en los obligatorios. */
+  function aplicarTipo() {
+    DOCUMENTOS.forEach(function (documento) {
+      var etiqueta = $('[data-documento="' + documento.campo + '"]');
+      var regla = reglaDocumento(documento.campo);
+      etiqueta.classList.toggle("hidden", regla === "no");
+      $("[data-asterisco]", etiqueta).classList.toggle("hidden", regla !== "obligatorio");
+      if (!archivos[documento.campo]) {
+        $("[data-estado]", etiqueta).textContent = "Haga clic para adjuntar " + documento.titulo + (regla === "opcional" ? " (opcional)" : "");
+      }
+      if (regla !== "obligatorio") limpiarMarca(etiqueta);
+    });
+    pintarTotal();
+  }
   DOCUMENTOS.forEach(function (documento) {
     var nodo = plantillaDocumento.content.cloneNode(true);
     var etiqueta = $("[data-documento]", nodo);
@@ -276,9 +391,13 @@
     });
     document.getElementById("documentos").appendChild(nodo);
   });
+  /** Los archivos que se mandan: solo los de documentos que el tipo pide. */
+  function archivosAEnviar() {
+    return Object.keys(archivos).filter(function (campo) { return reglaDocumento(campo) !== "no"; });
+  }
 
   function bytesTotales() {
-    return Object.keys(archivos).reduce(function (suma, clave) { return suma + archivos[clave].size; }, 0) + firma.length * 0.75;
+    return archivosAEnviar().reduce(function (suma, clave) { return suma + archivos[clave].size; }, 0) + firma.length * 0.75;
   }
   function pintarTotal() {
     var total = bytesTotales();
@@ -376,10 +495,8 @@
       return datos;
     });
   }
-  function leerTransportista() {
-    var datos = {};
-    $$("#transportista [data-campo]").forEach(function (campo) { datos[campo.dataset.campo] = campo.value.trim(); });
-    return datos;
+  function leerTransportistas() {
+    return $$("[data-transportista]", contenedorTransportistas).map(leerBloque);
   }
 
   /** Lo que falta en un paso. Si `marcarCampos`, ademas los pinta en rojo. */
@@ -387,21 +504,42 @@
     var seccion = $('[data-paso="' + numero + '"]');
     var faltantes = [];
     $$("input, select, textarea", seccion).forEach(function (campo) {
-      if (campo.type === "file" || campo.closest(".hidden") || campo.checkValidity()) return;
+      if (campo.type === "file" || campo.type === "radio" || campo.closest(".hidden") || campo.checkValidity()) return;
       faltantes.push(nombreDe(campo));
       if (marcarCampos) marcar(campo);
     });
 
+    if (numero === 1 && !tipoElegido()) {
+      faltantes.push("Tipo de contribuyente");
+      if (marcarCampos) marcar(document.getElementById("tipos-contribuyente"));
+    }
     if (numero === 1 && formulario.cuit.value.replace(/\D/g, "").length > 0 && formulario.cuit.value.replace(/\D/g, "").length !== 11) {
       faltantes.push("CUIT (tiene que tener 11 números)");
       if (marcarCampos) marcar(formulario.cuit);
     }
+    if (numero === 2 && !formulario.sinPaginaWeb.checked) {
+      var web = formulario.paginaWeb.value.trim();
+      if (!web || !webValida(web)) {
+        faltantes.push(web ? "Página web (revisá el link, por ejemplo www.tuempresa.com.ar)" : "Página web (o marcá que no tienen)");
+        if (marcarCampos) marcar(formulario.paginaWeb);
+      }
+    }
     if (numero === 3) {
       if (!formulario.retiraCliente.checked && !formulario.usaTransporte.checked) faltantes.push("Elegí retira cliente o envío por transporte");
       if (formulario.usaTransporte.checked) {
-        var t = leerTransportista();
-        if (!(t.fantasia || t.razonSocial)) faltantes.push("Nombre o razón social del transportista");
-        if (!t.telefono) faltantes.push("Teléfono del transportista");
+        var bloques = $$("[data-transportista]", contenedorTransportistas);
+        bloques.forEach(function (bloque, indice) {
+          var t = leerBloque(bloque);
+          var cual = bloques.length > 1 ? " " + (indice + 1) : "";
+          if (!(t.fantasia || t.razonSocial)) {
+            faltantes.push("Nombre o razón social del transportista" + cual);
+            if (marcarCampos) marcar($('[data-campo="fantasia"]', bloque));
+          }
+          if (!t.telefono) {
+            faltantes.push("Teléfono del transportista" + cual);
+            if (marcarCampos) marcar($('[data-campo="telefono"]', bloque));
+          }
+        });
       }
     }
     if (numero === 4) {
@@ -416,7 +554,7 @@
         }
       });
       DOCUMENTOS.forEach(function (d) {
-        if (archivos[d.campo]) return;
+        if (archivos[d.campo] || reglaDocumento(d.campo) !== "obligatorio") return;
         faltantes.push(d.titulo);
         if (marcarCampos) marcar($('[data-documento="' + d.campo + '"]'));
       });
@@ -523,6 +661,7 @@
       canalOtro: formulario.canalOtro.value,
       nombreFantasia: formulario.nombreFantasia.value,
       razonSocial: formulario.razonSocial.value,
+      tipoContribuyente: tipoElegido(),
       cuit: formulario.cuit.value,
       telefono: formulario.telefono.value,
       responsable: formulario.responsable.value,
@@ -534,9 +673,11 @@
       antiguedad: formulario.antiguedad.value,
       empleados: formulario.empleados.value,
       tipoCompra: formulario.tipoCompra.value,
+      paginaWeb: formulario.paginaWeb.value,
+      sinPaginaWeb: formulario.sinPaginaWeb.checked,
       retiraCliente: formulario.retiraCliente.checked,
       usaTransporte: formulario.usaTransporte.checked,
-      transportista: leerTransportista(),
+      transportistas: leerTransportistas(),
       referencias: leerReferencias(),
       aceptaTerminos: formulario.aceptaTerminos.checked,
     };
@@ -545,7 +686,7 @@
     cuerpo.set("datos", JSON.stringify(datos));
     cuerpo.set("sitio_web", formulario.sitio_web.value);
     cuerpo.set("firma", firma);
-    Object.keys(archivos).forEach(function (campo) { cuerpo.set(campo, archivos[campo]); });
+    archivosAEnviar().forEach(function (campo) { cuerpo.set(campo, archivos[campo]); });
 
     var boton = document.getElementById("enviar");
     DP.ocupado(boton, true, "Enviando…");
@@ -562,5 +703,6 @@
       });
   });
 
+  aplicarTipo();
   mostrarPaso(1);
 })();

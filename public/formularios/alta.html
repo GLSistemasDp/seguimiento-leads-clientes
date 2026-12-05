@@ -73,19 +73,38 @@
 
         <h2 class="titulo-paso">1. Datos del cliente</h2>
 
+        <fieldset>
+          <legend class="etiqueta">Tipo de contribuyente <span class="requerido">*</span></legend>
+          <p class="mt-1 text-[11px] text-slate-500">Pueden pedir el alta empresas y personas físicas. La documentación que te pedimos depende de esto.</p>
+          <div class="mt-2 grid gap-3 md:grid-cols-3" id="tipos-contribuyente">
+            <label class="flex items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-azul has-[:checked]:bg-blue-50/50">
+              <input type="radio" name="tipoContribuyente" value="EMPRESA" class="mt-1 accent-[#193e76]" />
+              <span><span class="block font-bold">Empresa</span>Persona jurídica: S.A., S.R.L., S.A.S., cooperativa…</span>
+            </label>
+            <label class="flex items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-azul has-[:checked]:bg-blue-50/50">
+              <input type="radio" name="tipoContribuyente" value="RESPONSABLE_INSCRIPTO" class="mt-1 accent-[#193e76]" />
+              <span><span class="block font-bold">Responsable inscripto</span>Persona física inscripta en IVA.</span>
+            </label>
+            <label class="flex items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-azul has-[:checked]:bg-blue-50/50">
+              <input type="radio" name="tipoContribuyente" value="MONOTRIBUTISTA" class="mt-1 accent-[#193e76]" />
+              <span><span class="block font-bold">Monotributista</span>Persona física adherida al Monotributo.</span>
+            </label>
+          </div>
+        </fieldset>
+
         <div class="grid gap-6 md:grid-cols-3">
           <div>
             <label class="etiqueta" for="nombreFantasia">Nombre de fantasía <span class="requerido">*</span></label>
             <input id="nombreFantasia" name="nombreFantasia" required maxlength="200" class="campo" placeholder="Ej: Ferretería El Tornillo" />
           </div>
           <div>
-            <label class="etiqueta" for="razonSocial">Razón social <span class="requerido">*</span></label>
-            <input id="razonSocial" name="razonSocial" required maxlength="200" autocomplete="organization" class="campo" placeholder="Ej: El Tornillo S.A." />
+            <label class="etiqueta" for="razonSocial">Razón social o nombre y apellido <span class="requerido">*</span></label>
+            <input id="razonSocial" name="razonSocial" required maxlength="200" autocomplete="organization" class="campo" placeholder="Ej: El Tornillo S.A. o Juan Pérez" />
           </div>
           <div>
             <label class="etiqueta" for="cuit">CUIT <span class="requerido">*</span></label>
-            <input id="cuit" name="cuit" required maxlength="13" inputmode="numeric" autocomplete="off" class="campo" placeholder="30-12345678-9" />
-            <p class="mt-1 text-[11px] text-slate-500" id="ayuda-cuit">11 números, con o sin guiones</p>
+            <input id="cuit" name="cuit" required maxlength="13" inputmode="numeric" autocomplete="off" class="campo" placeholder="20-12345678-9 o 30-12345678-9" />
+            <p class="mt-1 text-[11px] text-slate-500" id="ayuda-cuit">Cualquier CUIT o CUIL: 11 números, con o sin guiones</p>
           </div>
         </div>
 
@@ -141,6 +160,17 @@
             </select>
           </div>
         </div>
+        <div>
+          <label class="etiqueta" for="paginaWeb">Página web <span class="requerido">*</span></label>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <input id="paginaWeb" name="paginaWeb" maxlength="200" inputmode="url" autocomplete="url" class="campo max-w-md" placeholder="Ej: www.tuempresa.com.ar" />
+            <label class="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" name="sinPaginaWeb" class="accent-[#193e76]" />
+              No tenemos página web
+            </label>
+          </div>
+          <p class="mt-1 text-[11px] text-slate-500" id="ayuda-web">El link a tu sitio, con o sin https://</p>
+        </div>
         <div class="grid gap-6 md:grid-cols-2">
           <div>
             <label class="etiqueta" for="empleados">Cantidad de empleados</label>
@@ -172,15 +202,12 @@
         </div>
         <div id="bloque-transportista" class="hidden">
           <p class="mb-1 text-sm font-medium text-azul">Datos del transportista</p>
-          <p class="mb-3 text-xs text-slate-500">Completá los datos del transporte habitual que vas a usar para tus envíos.</p>
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" id="transportista">
-            <label class="etiqueta flex-col items-start">Nombre de fantasía<input data-campo="fantasia" maxlength="200" class="campo" /></label>
-            <label class="etiqueta flex-col items-start">Razón social<input data-campo="razonSocial" maxlength="200" class="campo" /></label>
-            <label class="etiqueta flex-col items-start">CUIT<input data-campo="cuit" maxlength="13" inputmode="numeric" placeholder="30XXXXXXXXX" class="campo" /></label>
-            <label class="etiqueta flex-col items-start">Dirección en Bs. As.<input data-campo="direccion" maxlength="200" class="campo" /></label>
-            <label class="etiqueta flex-col items-start">Teléfono<input data-campo="telefono" type="tel" maxlength="20" class="campo" /></label>
-            <label class="etiqueta flex-col items-start">Destino<input data-campo="destino" maxlength="200" class="campo" /></label>
-          </div>
+          <p class="mb-3 text-xs text-slate-500">Completá los datos del transporte habitual que vas a usar para tus envíos. Si usás más de uno, sumalo con “+ Agregar otro transportista”.</p>
+          <div id="transportistas" class="flex flex-col gap-4"></div>
+          <button type="button" id="agregar-transportista" disabled class="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-azul px-4 py-2 text-sm font-medium text-azul hover:bg-blue-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 disabled:hover:bg-transparent">
+            <span aria-hidden="true" class="text-lg leading-none">+</span> Agregar otro transportista
+          </button>
+          <p id="ayuda-transportista" class="mt-1 text-[11px] text-slate-500">Completá nombre o razón social y teléfono del transportista para poder sumar otro.</p>
         </div>
       </section>
 
@@ -194,8 +221,8 @@
         <div id="referencias" class="-mt-4 flex flex-col gap-2 sm:mt-0"></div>
 
         <div class="space-y-3 pt-2">
-          <h3 class="border-b border-slate-200 pb-2 font-semibold text-azul">Información adicional · documentación obligatoria</h3>
-          <p class="text-xs text-slate-600">PDF o imagen (JPG, PNG). Entre todos los archivos, hasta 4 MB. <span id="total-adjuntos"></span></p>
+          <h3 class="border-b border-slate-200 pb-2 font-semibold text-azul">Información adicional · documentación</h3>
+          <p class="text-xs text-slate-600" id="ayuda-documentos">Los documentos con * son obligatorios. PDF o imagen (JPG, PNG). Entre todos los archivos, hasta 4 MB. <span id="total-adjuntos"></span></p>
           <div id="documentos" class="grid gap-x-8 gap-y-2 md:grid-cols-2"></div>
         </div>
 
@@ -271,6 +298,23 @@
       <input data-campo="empresa" maxlength="200" placeholder="Empresa *" aria-label="Empresa" class="campo mt-0" />
       <input data-campo="email" type="email" maxlength="200" placeholder="Email" aria-label="Email" class="campo mt-0" />
       <input data-campo="telefono" type="tel" maxlength="20" placeholder="Teléfono" aria-label="Teléfono" class="campo mt-0" />
+    </div>
+  </template>
+
+  <template id="plantilla-transportista">
+    <div class="rounded-xl border border-slate-200 p-3" data-transportista>
+      <div class="mb-2 flex items-center justify-between gap-2">
+        <p class="text-sm font-semibold text-slate-700" data-titulo>Transportista</p>
+        <button type="button" data-quitar class="hidden rounded-lg px-2 py-1 text-xs text-red-700 hover:bg-red-50">Quitar</button>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label class="etiqueta flex-col items-start">Nombre de fantasía<input data-campo="fantasia" maxlength="200" class="campo" /></label>
+        <label class="etiqueta flex-col items-start">Razón social<input data-campo="razonSocial" maxlength="200" class="campo" /></label>
+        <label class="etiqueta flex-col items-start">CUIT<input data-campo="cuit" maxlength="13" inputmode="numeric" placeholder="30XXXXXXXXX" class="campo" /></label>
+        <label class="etiqueta flex-col items-start">Dirección en Bs. As.<input data-campo="direccion" maxlength="200" class="campo" /></label>
+        <label class="etiqueta flex-col items-start">Teléfono<input data-campo="telefono" type="tel" maxlength="20" class="campo" /></label>
+        <label class="etiqueta flex-col items-start">Destino<input data-campo="destino" maxlength="200" class="campo" /></label>
+      </div>
     </div>
   </template>
 

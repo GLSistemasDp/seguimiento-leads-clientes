@@ -74,6 +74,12 @@ const ACTIVIDADES = [
 
 const CORREOS_PERSONALES = /@(gmail|hotmail|outlook|yahoo|live|icloud)\./i;
 
+/** "https://www.empresa.com.ar" -> "www.empresa.com.ar"; vacio si no la cargo o dijo que no tiene. */
+function webDelFormulario(datos: DatosSolicitud): string {
+  const web = leerDato(datos, "Página web");
+  return !web || /^no tiene$/i.test(web) ? "" : web.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+}
+
 /** Numero pseudoaleatorio estable entre 0 y 1 a partir del CUIT y una "semilla". */
 function azar(digitos: string, semilla: number): number {
   let hash = 2166136261 ^ semilla;
@@ -117,7 +123,8 @@ export function datosNosis(cuit: string, datos: DatosSolicitud, email: string): 
     actividad: ACTIVIDADES[Math.floor(valor(7) * ACTIVIDADES.length)],
     empleados,
     telefono: telefonoFormulario || `11 ${4000 + Math.floor(valor(8) * 5999)}-${String(Math.floor(valor(9) * 9999)).padStart(4, "0")}`,
-    web: dominio ? `www.${dominio}` : "",
+    // La que cargo la empresa en el formulario; si no, la del dominio del mail.
+    web: webDelFormulario(datos) || (dominio ? `www.${dominio}` : ""),
   };
 }
 

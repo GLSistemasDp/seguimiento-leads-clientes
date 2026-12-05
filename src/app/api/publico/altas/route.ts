@@ -3,7 +3,7 @@ import { guardarAdjuntos, urlAdjunto } from "@/lib/db/adjuntos";
 import type { ArchivoAdjunto } from "@/lib/db/adjuntos";
 import { upsertMany } from "@/lib/db/solicitudes";
 import { notificarAltaNueva, urlBase } from "@/lib/notificaciones/envios";
-import { DOCUMENTOS_ALTA, ErrorAlta, validarAlta } from "@/lib/altas/formulario-alta";
+import { ErrorAlta, documentosDe, validarAlta } from "@/lib/altas/formulario-alta";
 import {
   ErrorFormulario,
   controlarTotal,
@@ -51,11 +51,17 @@ export const POST = async (request: Request) => {
     }
     const alta = validarAlta(crudo, hoyArgentina());
 
+    // Cada tipo de contribuyente adjunta lo suyo: los obligatorios y, si los tiene, los opcionales.
+    const { obligatorios, opcionales } = documentosDe(alta.tipo);
     const documentos: { etiqueta: string; archivo: ArchivoAdjunto }[] = [];
-    for (const { campo, etiqueta } of DOCUMENTOS_ALTA) {
+    for (const { campo, etiqueta } of obligatorios) {
       const archivo = await leerArchivo(formulario.get(campo), etiqueta);
       if (!archivo) throw new ErrorFormulario(`Falta adjuntar: ${etiqueta}.`);
       documentos.push({ etiqueta, archivo });
+    }
+    for (const { campo, etiqueta } of opcionales) {
+      const archivo = await leerArchivo(formulario.get(campo), etiqueta);
+      if (archivo) documentos.push({ etiqueta, archivo });
     }
     const firma = leerFirma(formulario.get("firma"));
     controlarTotal([...documentos.map((documento) => documento.archivo), firma]);

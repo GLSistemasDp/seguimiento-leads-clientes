@@ -1,3 +1,4 @@
+import { normalizarEncabezado } from "@/lib/utils/strings";
 import type { DatosSolicitud } from "@/types/solicitud";
 
 /**
@@ -63,6 +64,11 @@ function describir(campo: string, url: string, indice: number, total: number): D
   };
 }
 
+/** "Página web", "Sitio web", "Website"... */
+function esCampoWeb(campo: string): boolean {
+  return /^((pagina|sitio|direccion) )?web$|^website$/.test(normalizarEncabezado(campo));
+}
+
 export function separarDocumentos(datos: DatosSolicitud): {
   documentos: Documento[];
   textos: DatoTexto[];
@@ -76,8 +82,9 @@ export function separarDocumentos(datos: DatosSolicitud): {
     if (!texto) continue;
 
     const urls = texto.match(URL_REGEX);
-    // Solo es documento si el campo es esencialmente una lista de links.
-    if (urls && texto.replace(URL_REGEX, "").replace(/[\s,;]/g, "") === "") {
+    // Solo es documento si el campo es esencialmente una lista de links. La
+    // pagina web de la empresa es un link, pero es un dato, no un adjunto.
+    if (urls && !esCampoWeb(campo) && texto.replace(URL_REGEX, "").replace(/[\s,;]/g, "") === "") {
       urls.forEach((url, indice) => documentos.push(describir(campo, url, indice, urls.length)));
     } else {
       textos.push({ campo, valor: texto });

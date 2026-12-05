@@ -1,3 +1,4 @@
+import { documentosDe, tipoDeSolicitud } from "@/lib/altas/formulario-alta";
 import { contarDocumentos } from "@/lib/solicitudes/documentos";
 import { cuitValido, leerCampo } from "@/lib/solicitudes/presentacion";
 import { normalizarEncabezado } from "@/lib/utils/strings";
@@ -139,15 +140,19 @@ export function evaluarPorReglas(solicitud: Pick<Solicitud, "nombre" | "email" |
     .filter(Boolean).length;
   items.push({ grupo: "Referencias comerciales", items: [item(`Referencias comerciales (${referencias} de 3)`, 10, referencias / 3)] });
 
-  // Documentacion (20): los 8 documentos y la firma.
+  // Documentacion (20): los documentos que corresponden a su tipo de
+  // contribuyente (una empresa, 8; un monotributista, la constancia de CUIT) y la firma.
   const firma = Boolean(campo(datos, ["firma"]));
-  const documentos = Math.max(0, contarDocumentos(datos) - (firma ? 1 : 0));
+  const requeridos = documentosDe(tipoDeSolicitud(datos)).obligatorios.map((documento) => documento.etiqueta);
   const claves = new Set(Object.keys(datos).map(normalizarEncabezado));
-  const faltantes = DOCUMENTOS_REQUERIDOS.filter((documento) => !claves.has(normalizarEncabezado(documento)));
+  const faltantes = requeridos.filter((documento) => !claves.has(normalizarEncabezado(documento)));
+  // Las cargadas a mano (Excel) pueden traer adjuntos con otros nombres: se cuentan igual.
+  const adjuntos = Math.max(0, contarDocumentos(datos) - (firma ? 1 : 0));
+  const documentos = Math.min(requeridos.length, Math.max(requeridos.length - faltantes.length, adjuntos));
   items.push({
     grupo: "Documentación",
     items: [
-      item(`Documentación (${Math.min(documentos, 8)} de 8)`, 18, documentos / DOCUMENTOS_REQUERIDOS.length),
+      item(`Documentación (${documentos} de ${requeridos.length})`, 18, documentos / requeridos.length),
       item("Firma", 2, firma),
     ],
   });
@@ -161,7 +166,7 @@ export function evaluarPorReglas(solicitud: Pick<Solicitud, "nombre" | "email" |
     .flatMap((grupo) => grupo.items)
     .filter((i) => i.obtenido < i.peso)
     .map((i) => (i.etiqueta === "CUIT válido" && cuit ? "CUIT inválido" : i.etiqueta === "Mail de la empresa" ? "Mail de casilla gratuita" : `Falta: ${i.etiqueta.toLowerCase()}`));
-  if (documentos > 0 && documentos < 8 && faltantes.length > 0 && faltantes.length < 8) {
+  if (documentos > 0 && documentos < requeridos.length && faltantes.length > 0 && faltantes.length < requeridos.length) {
     riesgos.push(`Documentos faltantes: ${faltantes.join(", ")}`);
   }
 

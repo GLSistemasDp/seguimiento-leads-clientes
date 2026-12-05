@@ -89,6 +89,8 @@ function datosDe(ejemplo: Ejemplo, nivel: Nivel, indice: number): Solicitud["dat
   const legal = ejemplo.provincia ? `Av. Industria ${1200 + indice * 37}, ${ejemplo.provincia}, Argentina` : "";
   const datos: Solicitud["datos"] = {
     Origen: nivel === "vacio" ? "Importado de Excel" : "Formulario web del cliente",
+    // Los CUIT 20/23/24/27 son de personas fisicas: en los ejemplos, monotributistas.
+    "Tipo de contribuyente": /^2[0347]/.test(ejemplo.cuit) ? "Monotributista" : "Empresa (persona jurídica)",
     CUIT: ejemplo.cuit,
     Teléfono: ejemplo.telefono,
     Provincia: ejemplo.provincia,

@@ -63,12 +63,14 @@ export function fichaAlta(solicitud: Solicitud, decisiones: readonly DecisionAlt
       decididoPor: solicitud.usuarioDecisor,
       motivoRechazo: solicitud.estado === "RECHAZADO" && ultima?.estado === "RECHAZADO" ? ultima.motivo : null,
       comentarioDecision: ultima?.estado === solicitud.estado ? ultima.comentario || null : null,
+      // Vendedor, si es USUARIO y usuario web (nunca la contrasena).
       linkCrm: base ? `${base}/solicitudes/${solicitud.id}` : null,
     },
     // Un campo por columna del maestro de clientes; null = la empresa no lo cargo.
     maestroCliente: {
       razonSocial: dato("Razón social") ?? solicitud.nombre,
       nombreFantasia: dato("Nombre de fantasía"),
+      tipoContribuyente: dato("Tipo de contribuyente"),
       cuit: cuit.replace(/\D/g, "") || null,
       cuitValido: cuitValido(cuit),
       email: solicitud.email,
@@ -84,8 +86,13 @@ export function fichaAlta(solicitud: Solicitud, decisiones: readonly DecisionAlt
       antiguedadAnios: numeroODato(dato("Antigüedad (años)") ?? ""),
       cantidadEmpleados: numeroODato(dato("Cantidad de empleados") ?? ""),
       tipoCompra: dato("Tipo de compra"),
+      paginaWeb: dato("Página web"),
       envio: dato("Envío"),
       transportista: dato("Transportista"),
+      // Todos los transportistas cargados ("Transportista", "Transportista 2"...).
+      transportistas: ["Transportista", ...Array.from({ length: 4 }, (_, indice) => `Transportista ${indice + 2}`)]
+        .map((clave) => dato(clave))
+        .filter((valor): valor is string => Boolean(valor)),
       canal: dato("Cómo nos conoció"),
       referenciasComerciales: (dato("Referencias comerciales") ?? "")
         .split("|")
@@ -168,7 +175,7 @@ const BORDE_ROJO = rgb(0.996, 0.792, 0.792);
 const SECCIONES_FORMULARIO: readonly { titulo: string; campos: readonly string[] }[] = [
   {
     titulo: "Datos del cliente",
-    campos: ["Razón social", "Nombre de fantasía", "CUIT", "CUIT a verificar", "Responsable", "Teléfono", "Cómo nos conoció"],
+    campos: ["Razón social", "Nombre de fantasía", "Tipo de contribuyente", "CUIT", "CUIT a verificar", "Responsable", "Teléfono", "Cómo nos conoció"],
   },
   {
     titulo: "Direcciones",
@@ -176,9 +183,9 @@ const SECCIONES_FORMULARIO: readonly { titulo: string; campos: readonly string[]
   },
   {
     titulo: "Empresa",
-    campos: ["Tipo de industria", "Puntos de venta", "Antigüedad (años)", "Cantidad de empleados", "Tipo de compra", "Referencias comerciales"],
+    campos: ["Tipo de industria", "Página web", "Puntos de venta", "Antigüedad (años)", "Cantidad de empleados", "Tipo de compra", "Referencias comerciales"],
   },
-  { titulo: "Envío", campos: ["Envío", "Transportista"] },
+  { titulo: "Envío", campos: ["Envío", "Transportista", "Transportista 2", "Transportista 3", "Transportista 4", "Transportista 5"] },
 ];
 
 /** El logo de los formularios publicos; sin el, el PDF sale igual. */
