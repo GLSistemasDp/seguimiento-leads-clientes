@@ -5,6 +5,7 @@ import { datosDeCliente, getPanel } from "@/lib/db/reclamos";
 import { getAll as getConsultas } from "@/lib/db/seguimiento";
 import { getAll as getSolicitudes } from "@/lib/db/solicitudes";
 import {
+  mensajeAltaAprobada,
   mensajeAltaNueva,
   mensajeAltasPendientes,
   mensajeReclamoNuevo,
@@ -14,6 +15,7 @@ import {
 import { ErrorTelegram, enviarTelegram } from "@/lib/notificaciones/telegram";
 import type { CanalTelegram } from "@/lib/notificaciones/telegram";
 import { botPausado } from "@/lib/notificaciones/estado-bot";
+import type { AprobacionAlta, ClienteAprobado } from "@/lib/solicitudes/aprobacion";
 import { evaluarPorReglas } from "@/lib/solicitudes/evaluacion";
 import type { Reclamo } from "@/types/reclamo";
 
@@ -133,6 +135,20 @@ export function notificarAltaNueva(email: string, base: string): Promise<Resulta
     if (!solicitud) throw new Error(`No se encontró la solicitud de ${email}.`);
     return { textos: [mensajeAltaNueva(solicitud, evaluarPorReglas(solicitud), base)], pendientes: null };
   });
+}
+
+/** Aviso de un alta aprobada, con el vendedor y el usuario web, al grupo de altas. */
+export function notificarAltaAprobada(
+  id: string,
+  cliente: ClienteAprobado,
+  aprobacion: AprobacionAlta,
+  clave: string | null,
+  base: string,
+): Promise<ResultadoEnvio> {
+  return enviarYRegistrar("alta-aprobada", "evento", "altas", async () => ({
+    textos: [mensajeAltaAprobada(cliente, aprobacion, clave, base, id)],
+    pendientes: null,
+  }));
 }
 
 export const ENVIOS: Record<TipoNotificacion, (origen: Origen, base: string) => Promise<ResultadoEnvio>> = {

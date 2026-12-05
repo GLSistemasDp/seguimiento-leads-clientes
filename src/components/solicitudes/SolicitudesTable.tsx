@@ -4,14 +4,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { cambiarEstado } from "@/components/solicitudes/cambiar-estado";
 import type { DatosRechazo } from "@/components/solicitudes/cambiar-estado";
+import { ModalAprobacion } from "@/components/solicitudes/ModalAprobacion";
+import type { Aprobable } from "@/components/solicitudes/ModalAprobacion";
 import { ModalDecision, requiereConfirmacion } from "@/components/solicitudes/ModalDecision";
 import { DocumentacionAlta } from "@/components/solicitudes/DocumentacionAlta";
 import { etiquetaEstado } from "@/components/solicitudes/EstadoBadge";
 import { SolicitudRow } from "@/components/solicitudes/SolicitudRow";
 import type { FilaSolicitud } from "@/components/solicitudes/SolicitudRow";
-import { Button } from "@/components/ui/Button";
 import { Icono } from "@/components/ui/Icono";
-import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import type { Vista } from "@/lib/solicitudes/presentacion";
 import type { Estado } from "@/types/solicitud";
@@ -33,8 +33,9 @@ export function SolicitudesTable({ solicitudes, vista, filtrando = false }: {
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
   const [guardandoId, setGuardandoId] = useState<string | null>(null);
   const [seleccion, setSeleccion] = useState<ReadonlySet<string>>(new Set());
-  const [confirmarLote, setConfirmarLote] = useState(false);
-  const [aprobandoLote, setAprobandoLote] = useState(false);
+  /** Las que se estan por aprobar (popup con las preguntas); null = cerrado. */
+  const [aprobando, setAprobando] = useState<readonly Aprobable[] | null>(null);
+  const aprobandoLote = aprobando !== null;
   /** Por id, para que el visor muestre el estado nuevo despues de aprobar o rechazar. */
   const [viendoId, setViendoId] = useState<string | null>(null);
   const viendo = solicitudes.find((solicitud) => solicitud.id === viendoId) ?? null;
@@ -44,7 +45,6 @@ export function SolicitudesTable({ solicitudes, vista, filtrando = false }: {
   const seleccionadas = solicitudes.filter((solicitud) => seleccion.has(solicitud.id));
   const todasMarcadas = solicitudes.length > 0 && seleccionadas.length === solicitudes.length;
   const aAprobar = seleccionadas.filter((solicitud) => solicitud.estado !== "APROBADO");
-  const yaRechazadas = aAprobar.filter((solicitud) => solicitud.estado === "RECHAZADO").length;
 
   useEffect(() => {
     if (casillaTodas.current) {
@@ -78,34 +78,24 @@ export function SolicitudesTable({ solicitudes, vista, filtrando = false }: {
     startTransition(() => router.refresh());
   }
 
-  /**
-   * Aprueba una por una: Sheets no tiene escritura en lote y asi un error en
-   * una fila no frena al resto.
-   */
-  async function aprobarSeleccion() {
-    setAprobandoLote(true);
-    let fallidas = 0;
-    for (const solicitud of aAprobar) {
-      const resultado = await cambiarEstado(solicitud.id, "APROBADO");
-      if (!resultado.ok) fallidas += 1;
-    }
-    setAprobandoLote(false);
+  /** Despues de aprobar (una o varias): se limpia la seleccion y se recarga la lista. */
+  function terminarAprobacion() {
+    setAprobando(null);
     setSeleccion(new Set());
-
-    const aprobadas = aAprobar.length - fallidas;
-    if (fallidas > 0) {
-      mostrar(`Se aprobaron ${aprobadas}; ${fallidas} no se pudieron actualizar.`, "error");
-    } else {
-      mostrar(`Se aprobaron ${aprobadas} solicitudes.`, "exito");
-    }
     startTransition(() => router.refresh());
   }
 
   /**
+   * Aprobar abre el popup de aprobacion (USUARIO, vendedor y usuario web).
    * Rechazar siempre pide el motivo, y pisar una decision ya tomada pide
-   * confirmacion; aprobar una pendiente se aplica directo.
+   * confirmacion; volver a pendiente una decidida tambien.
    */
   function pedirCambio(solicitud: FilaSolicitud, nuevoEstado: Estado) {
+    if (nuevoEstado === "APROBADO") {
+      setViendoId(null);
+      setAprobando([solicitud]);
+      return;
+    }
     if (!requiereConfirmacion(solicitud.estado, nuevoEstado)) {
       void aplicar(solicitud, nuevoEstado);
       return;
@@ -234,7 +224,7 @@ export function SolicitudesTable({ solicitudes, vista, filtrando = false }: {
               <button
                 type="button"
                 disabled={aAprobar.length === 0 || aprobandoLote}
-                onClick={() => setConfirmarLote(true)}
+                onClick={() => setAprobando(aAprobar)}
                 className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium hover:bg-blue-600 disabled:cursor-not-allowed disabled:bg-slate-600 disabled:text-slate-300"
               >
                 {aprobandoLote ? "Aprobando…" : "Aprobar seleccion"}
@@ -245,33 +235,7 @@ export function SolicitudesTable({ solicitudes, vista, filtrando = false }: {
         </div>
       ) : null}
 
-      <Modal
-        abierto={confirmarLote}
-        titulo="Aprobar seleccion"
-        onCerrar={() => setConfirmarLote(false)}
-        acciones={
-          <>
-            <Button variante="secundario" onClick={() => setConfirmarLote(false)}>
-              Cancelar
-            </Button>
-            <Button
-              onClick={() => {
-                setConfirmarLote(false);
-                void aprobarSeleccion();
-              }}
-            >
-              Si, aprobar {aAprobar.length}
-            </Button>
-          </>
-        }
-      >
-        <p>
-          Se van a aprobar <strong>{aAprobar.length}</strong> solicitudes.
-          {yaRechazadas > 0
-            ? ` ${yaRechazadas} de ellas figuraban como rechazadas y van a cambiar de estado.`
-            : null}
-        </p>
-      </Modal>
+      <ModalAprobacion solicitudes={aprobando} onCancelar={() => setAprobando(null)} onTerminado={terminarAprobacion} />
 
       <ModalDecision
         cambio={

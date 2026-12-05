@@ -100,8 +100,8 @@ export function buscar(solicitudes: readonly Solicitud[], texto: string): Solici
 
 // --- Vistas ----------------------------------------------------------------
 
-/** Todas permite combinar estados; pendientes es la cola de trabajo e historial, lo ya decidido. */
-export const VISTAS = { todas: "Todas", pendientes: "Pendientes", historial: "Historial" } as const;
+/** Pendientes es la cola de trabajo (se ve siempre al entrar) e historial, lo ya decidido. */
+export const VISTAS = { pendientes: "Pendientes", historial: "Historial" } as const;
 export type Vista = keyof typeof VISTAS;
 
 export function esVista(valor: unknown): valor is Vista {

@@ -55,6 +55,8 @@ export type DecisionAlta = {
   estado: Estado;
   motivo: MotivoRechazo | null;
   comentario: string;
+  /** Al aprobar: si es USUARIO, vendedor asignado y usuario web (sin la contrasena). */
+  aprobacion?: { esUsuario: boolean; vendedor: string; usuarioWeb: string | null } | null;
   /** ISO. */
   fecha: string;
 };

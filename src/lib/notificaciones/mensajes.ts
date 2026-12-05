@@ -11,6 +11,7 @@ import {
 import { normalizarEncabezado } from "@/lib/utils/strings";
 import { ESTADOS_RECLAMO, type Reclamo, type ReclamoPanel } from "@/types/reclamo";
 import type { Consulta } from "@/types/seguimiento";
+import type { AprobacionAlta, ClienteAprobado } from "@/lib/solicitudes/aprobacion";
 import type { Solicitud } from "@/types/solicitud";
 
 /**
@@ -79,6 +80,41 @@ function bloqueAlta(solicitud: Solicitud, evaluacion: Evaluacion, base: string):
 
 export function mensajeAltaNueva(solicitud: Solicitud, evaluacion: Evaluacion, base: string): string {
   return ["*🆕 Nueva solicitud de alta*", "", ...bloqueAlta(solicitud, evaluacion, base)].join("\n");
+}
+
+/**
+ * Aviso de un alta aprobada: los datos del cliente, el vendedor asignado y,
+ * si se creo, el usuario y la contrasena de la plataforma web de clientes.
+ */
+export function mensajeAltaAprobada(
+  cliente: ClienteAprobado,
+  aprobacion: AprobacionAlta,
+  clave: string | null,
+  base: string,
+  id: string,
+): string {
+  const dato = (etiqueta: string, valor: string) => (valor ? [`   ${etiqueta}: ${valor}`] : []);
+  return [
+    "*✅ Alta de cliente aprobada*",
+    "",
+    `• *${cliente.razonSocial}*${cliente.nombreFantasia && cliente.nombreFantasia !== cliente.razonSocial ? ` (${cliente.nombreFantasia})` : ""}`,
+    ...dato("CUIT", cliente.cuit || "sin informar"),
+    ...dato("Tipo", cliente.tipoContribuyente),
+    ...dato("Actividad", cliente.actividad),
+    ...dato("Responsable", cliente.responsable),
+    ...dato("Email", cliente.email),
+    ...dato("Teléfono", cliente.telefono),
+    ...dato("Dirección", cliente.direccion),
+    ...dato("Web", cliente.web),
+    "",
+    `*Cliente USUARIO:* ${aprobacion.esUsuario ? "Sí" : "No"}`,
+    `*Vendedor asignado:* ${aprobacion.vendedor}`,
+    "",
+    ...(aprobacion.usuarioWeb && clave
+      ? ["*🔐 Plataforma de clientes*", `   Usuario: \`${aprobacion.usuarioWeb}\``, `   Contraseña: \`${clave}\``, "   Pedirle que la cambie al ingresar por primera vez."]
+      : ["Sin usuario web para la plataforma de clientes."]),
+    ...(base ? ["", link("Ver solicitud", base, `/solicitudes/${id}`)] : []),
+  ].join("\n");
 }
 
 export function mensajeAltasPendientes(

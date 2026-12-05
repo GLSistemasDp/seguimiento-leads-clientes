@@ -47,7 +47,9 @@ export default async function SolicitudesPage({ searchParams }: PageProps<"/soli
   const params = await searchParams;
   const vistaParam = texto(params.vista);
   const estado = texto(params.estado);
-  const vista: Vista = esEstado(estado) ? "todas" : esVista(vistaParam) ? vistaParam : "pendientes";
+  // Siempre se entra a las pendientes. Filtrar por aprobadas o rechazadas lleva al historial.
+  const vista: Vista =
+    estado === "PENDIENTE" ? "pendientes" : esEstado(estado) ? "historial" : esVista(vistaParam) ? vistaParam : "pendientes";
 
   const ahora = new Date();
   const [lectura, decisiones] = await Promise.all([
@@ -89,6 +91,7 @@ export default async function SolicitudesPage({ searchParams }: PageProps<"/soli
       fechaDecision: solicitud.estado === "PENDIENTE" ? null : fechaDecidida(solicitud),
       motivoRechazo: solicitud.estado === "RECHAZADO" && decision?.estado === "RECHAZADO" ? decision.motivo : null,
       comentarioDecision: decision?.estado === solicitud.estado ? decision.comentario : "",
+      aprobacion: solicitud.estado === "APROBADO" && decision?.estado === "APROBADO" ? decision.aprobacion ?? null : null,
     } satisfies FilaSolicitud;
   });
   const opciones = opcionesFiltrosAltas(filas);
@@ -103,16 +106,15 @@ export default async function SolicitudesPage({ searchParams }: PageProps<"/soli
   const porActividadYBcra = filtrarAltas(filas, { ...filtros, estado: "" });
   const pendientes = porActividadYBcra.filter((solicitud) => solicitud.estado === "PENDIENTE");
   const decididas = porActividadYBcra.filter((solicitud) => solicitud.estado !== "PENDIENTE");
-  const coincidentes = filtrarAltas(porActividadYBcra, { actividad: "", situacionBcra: "", estado: filtros.estado });
-  const conteos: Record<Vista, number> = { todas: porActividadYBcra.length, pendientes: pendientes.length, historial: decididas.length };
+  const conteos: Record<Vista, number> = { pendientes: pendientes.length, historial: decididas.length };
   // Pendientes: las mas completas primero (son las que se pueden resolver ya).
   // Historial: la ultima decision arriba.
   const filtradas =
     vista === "pendientes"
       ? [...pendientes].sort((a, b) => b.evaluacion.puntaje - a.evaluacion.puntaje || b.fechaImportacion.getTime() - a.fechaImportacion.getTime())
-      : vista === "historial"
-        ? [...decididas].sort((a, b) => (b.fechaDecision ?? b.fechaImportacion).getTime() - (a.fechaDecision ?? a.fechaImportacion).getTime())
-        : [...coincidentes].sort((a, b) => b.fechaImportacion.getTime() - a.fechaImportacion.getTime());
+      : decididas
+          .filter((solicitud) => !filtros.estado || filtros.estado === "PENDIENTE" || solicitud.estado === filtros.estado)
+          .sort((a, b) => (b.fechaDecision ?? b.fechaImportacion).getTime() - (a.fechaDecision ?? a.fechaImportacion).getTime());
 
   const totalPaginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA));
   const paginaPedida = Number.parseInt(texto(params.pagina) ?? "1", 10);

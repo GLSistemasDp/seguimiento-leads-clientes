@@ -23,7 +23,11 @@ export function FiltrosAltas({ filtros, opciones, vista }: {
       if (valor) params.set(clave, valor);
       else params.delete(clave);
     }
-    if ("estado" in cambios) params.set("vista", "todas");
+    // Pendiente es la vista de entrada; aprobado o rechazado, el historial filtrado.
+    if ("estado" in cambios) {
+      if (cambios.estado === "PENDIENTE" || cambios.estado === "") params.delete("estado");
+      params.set("vista", cambios.estado === "PENDIENTE" || (cambios.estado === "" && vista === "pendientes") ? "pendientes" : "historial");
+    }
     params.delete("pagina");
     const query = params.toString();
     startTransition(() => router.push(query ? `${pathname}?${query}` : pathname, { scroll: false }));
@@ -59,12 +63,12 @@ export function FiltrosAltas({ filtros, opciones, vista }: {
             <Selector
               icono="orden"
               etiqueta="Estado"
-              valor={filtros.estado || (vista === "pendientes" ? "PENDIENTE" : "")}
+              valor={vista === "pendientes" ? "PENDIENTE" : filtros.estado === "APROBADO" || filtros.estado === "RECHAZADO" ? filtros.estado : ""}
               opciones={{
-                "": vista === "historial" && !filtros.estado ? "Estados del historial" : "Todos los estados",
-                PENDIENTE: "Pendiente",
-                APROBADO: "Aprobado",
-                RECHAZADO: "Rechazado",
+                PENDIENTE: "Pendientes",
+                "": "Historial: aprobadas y rechazadas",
+                APROBADO: "Aprobadas",
+                RECHAZADO: "Rechazadas",
               }}
               onCambiar={(valor) => navegar({ estado: valor })}
             />
@@ -72,7 +76,7 @@ export function FiltrosAltas({ filtros, opciones, vista }: {
         </div>
         <button
           type="button"
-          onClick={() => navegar({ actividad: "", situacionBcra: "", estado: "" })}
+          onClick={() => navegar({ actividad: "", situacionBcra: "", estado: "PENDIENTE" })}
           className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
         >
           <Icono nombre="restablecer" />

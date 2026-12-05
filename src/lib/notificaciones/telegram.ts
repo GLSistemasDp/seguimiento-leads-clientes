@@ -45,7 +45,9 @@ function escaparHtml(texto: string): string {
 export function aHtmlTelegram(texto: string): string {
   return escaparHtml(texto)
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
-    .replace(/\*([^*\n]+)\*/g, "<b>$1</b>");
+    .replace(/\*([^*\n]+)\*/g, "<b>$1</b>")
+    // `texto` en monoespaciado: en Telegram se copia con un toque (usuarios, contrasenas).
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>");
 }
 
 /**

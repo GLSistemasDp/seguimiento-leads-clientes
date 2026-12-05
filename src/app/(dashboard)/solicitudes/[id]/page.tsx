@@ -69,7 +69,7 @@ export default async function SolicitudDetallePage({
           <PanelEvaluacion evaluacion={evaluacion} cuit={leerCampo(solicitud.datos, "cuit")} />
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <AccionesEstado id={solicitud.id} nombre={solicitud.nombre} estado={solicitud.estado} />
+            <AccionesEstado id={solicitud.id} nombre={solicitud.nombre} estado={solicitud.estado} cuit={leerCampo(solicitud.datos, "cuit")} />
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

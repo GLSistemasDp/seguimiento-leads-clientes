@@ -39,6 +39,8 @@ export type FilaSolicitud = {
   /** Motivo elegido al rechazar (null si no se rechazo o fue antes del selector). */
   motivoRechazo: string | null;
   comentarioDecision: string;
+  /** Si se aprobo con el popup: vendedor asignado, si es USUARIO y usuario web. */
+  aprobacion: { esUsuario: boolean; vendedor: string; usuarioWeb: string | null } | null;
 };
 
 export type SolicitudRowProps = {
@@ -211,6 +213,12 @@ export function SolicitudRow({
         {solicitud.fechaDecision ? (
           <>
             <p className="mt-1 text-xs text-slate-500">Decidida el {formatearDiaCorto(solicitud.fechaDecision)}</p>
+            {solicitud.aprobacion ? (
+              <p className="mt-0.5 text-xs text-emerald-800" title={solicitud.aprobacion.usuarioWeb ? `Usuario web: ${solicitud.aprobacion.usuarioWeb}` : "Sin usuario web"}>
+                {solicitud.aprobacion.vendedor}
+                {solicitud.aprobacion.esUsuario ? " · USUARIO" : ""}
+              </p>
+            ) : null}
             {solicitud.motivoRechazo ? (
               <p className="mt-0.5 line-clamp-2 text-xs font-medium text-red-700" title={solicitud.comentarioDecision || solicitud.motivoRechazo}>
                 {solicitud.motivoRechazo}

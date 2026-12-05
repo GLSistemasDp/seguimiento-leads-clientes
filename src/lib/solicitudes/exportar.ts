@@ -64,6 +64,7 @@ export function fichaAlta(solicitud: Solicitud, decisiones: readonly DecisionAlt
       motivoRechazo: solicitud.estado === "RECHAZADO" && ultima?.estado === "RECHAZADO" ? ultima.motivo : null,
       comentarioDecision: ultima?.estado === solicitud.estado ? ultima.comentario || null : null,
       // Vendedor, si es USUARIO y usuario web (nunca la contrasena).
+      aprobacion: solicitud.estado === "APROBADO" && ultima?.estado === "APROBADO" ? ultima.aprobacion ?? null : null,
       linkCrm: base ? `${base}/solicitudes/${solicitud.id}` : null,
     },
     // Un campo por columna del maestro de clientes; null = la empresa no lo cargo.

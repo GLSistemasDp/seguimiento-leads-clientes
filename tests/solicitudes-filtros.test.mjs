@@ -137,7 +137,7 @@ test("la página filtra todo el listado antes de paginar y conserva los filtros 
   assert.equal(tabla.props.solicitudes[0].situacionBcra, "1 · Normal");
   const controles = hijos.find((hijo) => hijo.type === componentes["@/components/solicitudes/FiltrosAltas"].FiltrosAltas);
   assert.equal(controles.props.opciones.situacionBcra["1"], tabla.props.solicitudes[0].situacionBcra);
-  assert.equal(tabla.props.vista, "todas", "un estado decidido se puede buscar desde la URL de entrada");
+  assert.equal(tabla.props.vista, "historial", "un estado decidido se busca en el historial (ya no hay vista Todas)");
   assert.equal(paginacion.props.filtradas, 1);
   assert.equal(paginacion.props.pagina, 1);
   assert.deepEqual({ ...paginacion.props.params }, params);
