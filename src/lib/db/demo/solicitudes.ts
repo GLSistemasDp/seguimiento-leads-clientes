@@ -1,4 +1,5 @@
 import "server-only";
+import { leer, modificar } from "@/lib/db/local/almacen";
 import { contarLista, filtrarEnMemoria } from "@/lib/db/repositorio";
 import type {
   ConteosEstado,
@@ -10,12 +11,13 @@ import type {
 import type { Estado, Solicitud } from "@/types/solicitud";
 
 /**
- * Motor en memoria para mostrar la demo sin Google Sheets ni Postgres.
+ * Motor de demo, sin Google Sheets ni la tabla de solicitudes de Postgres.
  *
- * Arranca con solicitudes de ejemplo y todo lo que se haga (aprobar, rechazar,
- * importar) vive mientras el servidor este levantado: al reiniciarlo vuelve
- * al estado inicial. Se guarda en `globalThis` para que el hot reload de
- * `npm run dev` no borre los cambios en medio de la presentacion.
+ * Arranca con solicitudes de ejemplo de id fijo. Lo que se haga (aprobar,
+ * rechazar, importar, el formulario publico) se guarda en el almacen
+ * (`demo-solicitudes`): en Vercel cada funcion corre en su propia instancia,
+ * asi que si viviera solo en memoria la API que aprueba no encontraria la
+ * solicitud que mostro la pantalla.
  */
 
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -129,9 +131,14 @@ function datosDe(ejemplo: Ejemplo, nivel: Nivel, indice: number): Solicitud["dat
   return datos;
 }
 
+/** Id fijo por ejemplo: tiene que ser el mismo en todas las instancias del servidor. */
+function idEjemplo(indice: number): string {
+  return `00000000-0000-4000-8000-${String(indice + 1).padStart(12, "0")}`;
+}
+
 function ejemplos(): Solicitud[] {
   return EJEMPLOS.map((ejemplo, indice) => ({
-    id: crypto.randomUUID(),
+    id: idEjemplo(indice),
     nombre: ejemplo.nombre,
     email: ejemplo.email,
     datos: datosDe(ejemplo, NIVELES[indice] ?? "parcial", indice),
@@ -142,21 +149,54 @@ function ejemplos(): Solicitud[] {
   }));
 }
 
-const almacen = globalThis as typeof globalThis & { __demoSolicitudesFormV4?: Solicitud[] };
+/** Una solicitud tocada (decidida o importada), tal como queda en el almacen. */
+type Guardada = Omit<Solicitud, "fechaImportacion" | "fechaDecision"> & {
+  fechaImportacion: string;
+  fechaDecision: string | null;
+};
 
-function todas(): Solicitud[] {
-  almacen.__demoSolicitudesFormV4 ??= ejemplos();
-  return almacen.__demoSolicitudesFormV4;
+const COLECCION = "demo-solicitudes";
+
+function aGuardada(solicitud: Solicitud): Guardada {
+  return {
+    ...solicitud,
+    fechaImportacion: solicitud.fechaImportacion.toISOString(),
+    fechaDecision: solicitud.fechaDecision?.toISOString() ?? null,
+  };
+}
+
+function deGuardada(guardada: Guardada): Solicitud {
+  return {
+    ...guardada,
+    fechaImportacion: new Date(guardada.fechaImportacion),
+    fechaDecision: guardada.fechaDecision ? new Date(guardada.fechaDecision) : null,
+  };
+}
+
+/** Los ejemplos con los cambios guardados encima, mas las importadas. */
+function combinar(guardadas: Record<string, Guardada>): Solicitud[] {
+  const base = ejemplos();
+  const ids = new Set(base.map((solicitud) => solicitud.id));
+  return [
+    ...base.map((solicitud) => (guardadas[solicitud.id] ? deGuardada(guardadas[solicitud.id]) : solicitud)),
+    ...Object.values(guardadas)
+      .filter((guardada) => !ids.has(guardada.id))
+      .map(deGuardada),
+  ];
+}
+
+async function todas(): Promise<Solicitud[]> {
+  return combinar(await leer<Guardada>(COLECCION));
 }
 
 export async function getAll(filtros: FiltrosSolicitud = {}): Promise<Solicitud[]> {
-  return filtrarEnMemoria(todas(), filtros).sort(
+  return filtrarEnMemoria(await todas(), filtros).sort(
     (a, b) => b.fechaImportacion.getTime() - a.fechaImportacion.getTime(),
   );
 }
 
 export async function getById(id: string): Promise<Solicitud | null> {
-  return todas().find((solicitud) => solicitud.id === id) ?? null;
+  return (await todas()).find((solicitud) => solicitud.id === id) ?? null;
 }
 
 export async function updateEstado(
@@ -164,53 +204,61 @@ export async function updateEstado(
   estado: Estado,
   usuarioDecisor?: string,
 ): Promise<Solicitud> {
-  const solicitud = todas().find((item) => item.id === id);
-  if (!solicitud) {
-    throw new Error(`No existe la solicitud ${id}`);
-  }
+  return modificar<Guardada, Solicitud>(COLECCION, (guardadas) => {
+    const solicitud = combinar(guardadas).find((item) => item.id === id);
+    if (!solicitud) {
+      throw new Error(`No existe la solicitud ${id}`);
+    }
 
-  const decidida = estado !== "PENDIENTE";
-  solicitud.estado = estado;
-  solicitud.fechaDecision = decidida ? new Date() : null;
-  solicitud.usuarioDecisor = decidida ? (usuarioDecisor ?? null) : null;
-  return { ...solicitud };
+    const decidida = estado !== "PENDIENTE";
+    solicitud.estado = estado;
+    solicitud.fechaDecision = decidida ? new Date() : null;
+    solicitud.usuarioDecisor = decidida ? (usuarioDecisor ?? null) : null;
+    guardadas[id] = aGuardada(solicitud);
+    return solicitud;
+  });
 }
 
 export async function upsertMany(
   solicitudes: readonly SolicitudImportada[],
 ): Promise<ResultadoUpsert> {
-  const lista = todas();
-  let creadas = 0;
-  let actualizadas = 0;
+  return modificar<Guardada, ResultadoUpsert>(COLECCION, (guardadas) => {
+    const lista = combinar(guardadas);
+    let creadas = 0;
+    let actualizadas = 0;
 
-  for (const importada of solicitudes) {
-    const existente = lista.find((item) => item.email === importada.email);
-    if (existente) {
-      // Igual que en Sheets: refresca los datos pero no pisa la decision.
-      existente.nombre = importada.nombre;
-      existente.datos = importada.datos;
-      actualizadas += 1;
-      continue;
+    for (const importada of solicitudes) {
+      const existente = lista.find((item) => item.email === importada.email);
+      if (existente) {
+        // Igual que en Sheets: refresca los datos pero no pisa la decision.
+        existente.nombre = importada.nombre;
+        existente.datos = importada.datos;
+        guardadas[existente.id] = aGuardada(existente);
+        actualizadas += 1;
+        continue;
+      }
+
+      const nueva: Solicitud = {
+        id: crypto.randomUUID(),
+        nombre: importada.nombre,
+        email: importada.email,
+        datos: importada.datos,
+        estado: "PENDIENTE",
+        fechaImportacion: new Date(),
+        fechaDecision: null,
+        usuarioDecisor: null,
+      };
+      lista.push(nueva);
+      guardadas[nueva.id] = aGuardada(nueva);
+      creadas += 1;
     }
 
-    lista.push({
-      id: crypto.randomUUID(),
-      nombre: importada.nombre,
-      email: importada.email,
-      datos: importada.datos,
-      estado: "PENDIENTE",
-      fechaImportacion: new Date(),
-      fechaDecision: null,
-      usuarioDecisor: null,
-    });
-    creadas += 1;
-  }
-
-  return { creadas, actualizadas };
+    return { creadas, actualizadas };
+  });
 }
 
 export async function contarPorEstado(): Promise<ConteosEstado> {
-  return contarLista(todas());
+  return contarLista(await todas());
 }
 
 const repositorio: RepositorioSolicitudes = {
